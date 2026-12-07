@@ -109,6 +109,7 @@ async function saveClusterIniApi(cluster, data) {
 async function getLevelStatusApi(cluster) {
     const url = '/api/game/8level/status'
     const response = await http.get(url, {
+        params: {_t: Date.now()},
         headers: {
             'Cluster': cluster,
         }

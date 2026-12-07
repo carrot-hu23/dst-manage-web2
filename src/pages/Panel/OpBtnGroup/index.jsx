@@ -1,8 +1,8 @@
-import {Alert, Button, Col, Drawer, message, Popconfirm, Row, Space} from "antd";
+import {Alert, Button, Col, Drawer, message, Popconfirm, Row, Space, Tooltip} from "antd";
 import React, {useState} from "react";
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
-import {updateGameApi} from "../../../api/gameApi.jsx";
+import {repairModDownloadApi, updateGameApi} from "../../../api/gameApi.jsx";
 import {deleteStepupWorkshopApi} from "../../../api/modApi.jsx";
 import CreateBackUpBtn from "./CreateBackUpBtn.jsx";
 import ArchiveList from "./ArchiveList";
@@ -11,9 +11,26 @@ import DstMapReviewer from "./DstMapReviewer.jsx";
 export default () => {
 
     const [updateGameStatus, setUpdateStatus] = useState(false)
+    const [repairing, setRepairing] = useState(false)
     const {cluster} = useParams()
     const [open, setOpen] = useState(false);
     const {t} = useTranslation()
+
+    const repairModDownload = async () => {
+        setRepairing(true)
+        try {
+            const response = await repairModDownloadApi(cluster)
+            if (response.code === 200) {
+                message.success(t('panel.repairModDownload.success'))
+            } else {
+                message.error(response.msg || t('panel.repairModDownload.error'))
+            }
+        } catch (error) {
+            message.error(error.response?.data?.msg || t('panel.repairModDownload.error'))
+        } finally {
+            setRepairing(false)
+        }
+    }
 
     const updateGameOnclick = (isDelete = false) => {
         message.success(t('panel.updating.game'))
@@ -65,11 +82,19 @@ export default () => {
                         block
                         type="primary"
                         loading={updateGameStatus}
+                        disabled={repairing}
                         style={btnStyle}
                     >
                         {t('panel.updateGame')}
                     </Button>
                 </Popconfirm>
+            </Col>
+            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
+                <Tooltip title={t('panel.repairModDownload.tip')}>
+                    <Button block loading={repairing} disabled={updateGameStatus} style={btnStyle} onClick={repairModDownload}>
+                        {t('panel.repairModDownload')}
+                    </Button>
+                </Tooltip>
             </Col>
             <Col xs={24} sm={12} md={12} lg={6} xl={6}>
                 <CreateBackUpBtn block={true} style={btnStyle} />

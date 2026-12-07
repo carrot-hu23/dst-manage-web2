@@ -76,7 +76,7 @@ export default () => {
         if (values.ugc_directory === undefined  && data.ugc_directory !== "") {
             values.ugc_directory = data.ugc_directory
         }
-        setData(values)
+        setData(current => ({...current, ...values}))
         writeDstConfigSync(values)
             .then(resp => {
                 if (resp.code === 200) {
@@ -286,6 +286,7 @@ export default () => {
                         <Form.Item
                             label={t('setting.dstConfig.bin')}
                             name="bin"
+                            extra={!loading && !data.fl_patch_supported ? <Alert type="warning" showIcon message={t('setting.dstConfig.bin.patch.disabledHint')}/> : undefined}
                             rules={[
                                 {
                                     required: true,
@@ -296,8 +297,14 @@ export default () => {
                             <Radio.Group>
                                 <Radio value={32}>{t('setting.dstConfig.bin.32')}</Radio>
                                 <Radio value={64}>{t('setting.dstConfig.bin.64')}</Radio>
+                                <Tooltip title={t('setting.dstConfig.bin.patch.tooltip')}>
+                                    <Radio value={164} disabled={!data.fl_patch_supported}>{t('setting.dstConfig.bin.64patch')}</Radio>
+                                </Tooltip>
                                 <Tooltip title={t('setting.dstConfig.bin.luajit.tooltip')}>
                                     <Radio value={100}>luajit</Radio>
+                                </Tooltip>
+                                <Tooltip title={t('setting.dstConfig.bin.patch.tooltip')}>
+                                    <Radio value={200} disabled={!data.fl_patch_supported}>{t('setting.dstConfig.bin.luajitpatch')}</Radio>
                                 </Tooltip>
                                 <Tooltip title={t('setting.dstConfig.bin.box86.tooltip')}>
                                     <Radio value={86}>box86</Radio>
