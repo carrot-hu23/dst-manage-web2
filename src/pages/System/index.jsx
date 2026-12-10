@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useState} from "react";
 
 import {Tabs} from "antd";
 import {useTranslation} from "react-i18next";
@@ -14,6 +14,7 @@ const System = () => {
 
     const {t} = useTranslation()
 
+    const [activeTab, setActiveTab] = useState('1');
     const items = [
         {
             key: '1',
@@ -23,7 +24,7 @@ const System = () => {
         {
             key: '2',
             label: t('setting.timedTask'),
-            children: <TimedTask/>,
+            children: <TimedTask active={activeTab === '2'}/>,
         },
         {
             key: '3',
@@ -47,7 +48,7 @@ const System = () => {
         },
     ];
     return (
-        <Tabs defaultActiveKey="1" items={items}/>
+        <Tabs activeKey={activeTab} onChange={setActiveTab} items={items}/>
 
     )
 }

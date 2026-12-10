@@ -1,5 +1,12 @@
 import { http } from "../utils/http";
 
+async function repairModDownloadApi(cluster) {
+    const response = await http.post('/api/game/mod-download/repair', null, {
+        headers: {'Cluster': cluster},
+    })
+    return response.data
+}
+
 async function updateGameApi(cluster, isDelete) {
     const url = '/api/game/update?isDelete=' + isDelete
     const response = await http.get(url, {
@@ -147,6 +154,7 @@ async function sentBroadcastApi(cluster,message) {
 }
 
 export {
+    repairModDownloadApi,
     updateGameApi,
     startHomeApi,
     getHomeConfigApi,

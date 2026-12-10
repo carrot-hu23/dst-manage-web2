@@ -157,6 +157,7 @@ export async function saveClusterIniApi(
 export async function getLevelStatusApi(cluster: string): Promise<ApiResponse<Record<string, unknown>>> {
   const url = '/api/game/8level/status';
   const response = await http.get(url, {
+    params: {_t: Date.now()},
     headers: {
       'Cluster': cluster,
     }

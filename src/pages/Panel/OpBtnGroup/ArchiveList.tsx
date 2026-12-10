@@ -23,7 +23,7 @@ export default ({block, style}) => {
                 closable={{ placement: 'end' }}
                 title={t('panel.archive')} onClose={onClose} open={open} width={1200}>
                 <div>
-                    <BackupList />
+                    <BackupList active={open} />
                 </div>
             </Drawer>
         </>

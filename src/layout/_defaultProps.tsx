@@ -7,6 +7,7 @@ import {
     GithubOutlined,
     GlobalOutlined,
     HomeOutlined,
+    ThunderboltOutlined,
     SettingOutlined,
     SmileFilled, TeamOutlined,
 } from '@ant-design/icons';
@@ -89,6 +90,11 @@ export default {
                 path: '/setting',
                 name: 'menu.setting',
                 icon: <SettingOutlined />,
+            },
+            {
+                path: '/fl-patch',
+                name: 'FL 性能补丁',
+                icon: <ThunderboltOutlined />,
             },
             {
                 path: '/lobby',

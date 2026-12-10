@@ -13,6 +13,7 @@ async function createBackupApi(cluster) {
 async function getBackupApi(cluster) {
     const url = '/api/game/backup'
     const response = await http.get(url,{
+        params: { _t: Date.now() },
         headers: {
             'Cluster': cluster,
         }
@@ -44,8 +45,8 @@ async function renameBackupApi(cluster,data) {
 }
 
 async function restoreBackupApi(cluster,fileName) {
-    const url = `/api/game/backup/restore?backupName=${fileName}`
-    const response = await http.get(url,{
+    const response = await http.get('/api/game/backup/restore', {
+        params: { backupName: fileName },
         headers: {
             'Cluster': cluster,
         }
@@ -86,6 +87,7 @@ async function saveBackupSnapshotsSettingApi(cluster, data) {
 async function getBackupSnapshotsList(cluster) {
     const url = '/api/game/backup/snapshot/list'
     const response = await http.get(url,{
+        params: { _t: Date.now() },
         headers: {
             'Cluster': cluster,
         }

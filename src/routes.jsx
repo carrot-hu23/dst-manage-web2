@@ -30,6 +30,7 @@ import TooManyItemsPlus from "./pages/TooManyItemsPlus";
 import AddMod from "./pages/Mod/AddMod/index.jsx";
 import Level2 from "./pages/Level2/index";
 import ModViewer from "./pages/ModViewer/index";
+import FlPatch from "./pages/FlPatch";
 
 export default function Routes() {
     return useRoutes([
@@ -63,6 +64,7 @@ export default function Routes() {
                 },
                 {path: 'backup', element: <Backup/>},
                 {path: 'setting', element: <Setting/>},
+                {path: 'fl-patch', element: <FlPatch/>},
                 {path: 'github', element: <Github/>},
                 {path: 'help', element: <Help/>},
                 {path: 'lobby', element: <DstServerList/>},
