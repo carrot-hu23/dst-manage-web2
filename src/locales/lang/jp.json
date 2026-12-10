@@ -1,4 +1,12 @@
 {
+  "taskClock.browser": "ブラウザー時刻",
+  "taskClock.server": "サーバー時刻",
+  "taskClock.ahead": "ブラウザーの時計がサーバーより約 {{seconds}} 秒進んでいます。",
+  "taskClock.behind": "ブラウザーの時計がサーバーより約 {{seconds}} 秒遅れています。",
+  "taskClock.sync": "タスクはサーバー時刻に従います。両方の時計を確認し、自動時刻同期（NTP）を有効にしてください。",
+  "taskClock.unavailable": "サーバー時刻を取得できません。自動で再試行します。",
+  "version.mismatch": "フロントエンド {{frontend}} とバックエンド {{backend}} のバージョンが異なります。Ctrl + F5 で再読み込みし、表示が続く場合は対応するフロントエンドに更新してください。",
+  "version.missing": "フロントエンドは {{frontend}} です。バックエンドのバージョン API が見つかりません。両方のバージョンを揃えて Ctrl + F5 で再読み込みしてください。",
   "setting.dstConfig.bin.patch.disabledHint": "性能パッチの選択肢は無効です。Linux x86-64 が必要です。対応環境の場合は Ctrl + F5 で強制更新し、古い設定のキャッシュを除外してください。改善しない場合はバックエンドのバージョンと設定レスポンスを確認してください。",
   "panel.repairModDownload": "MOD ダウンロードを修復",
   "panel.repairModDownload.success": "修復が完了しました。更新後とワールド起動前の自動確認を有効にしました。",

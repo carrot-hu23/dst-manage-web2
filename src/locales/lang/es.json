@@ -1,4 +1,12 @@
 {
+  "taskClock.browser": "Hora del navegador",
+  "taskClock.server": "Hora del servidor",
+  "taskClock.ahead": "El navegador adelanta unos {{seconds}} segundos respecto al servidor.",
+  "taskClock.behind": "El navegador atrasa unos {{seconds}} segundos respecto al servidor.",
+  "taskClock.sync": "Las tareas usan el reloj del servidor. Comprueba ambos relojes y activa la sincronización automática (NTP).",
+  "taskClock.unavailable": "La hora del servidor no está disponible. Se reintentará automáticamente.",
+  "version.mismatch": "Las versiones del frontend ({{frontend}}) y del backend ({{backend}}) difieren. Pulsa Ctrl + F5. Si el aviso persiste, actualiza el frontend a la versión del backend.",
+  "version.missing": "El frontend {{frontend}} no encuentra el endpoint de versión del backend. Instala versiones compatibles y pulsa Ctrl + F5.",
   "setting.dstConfig.bin.patch.disabledHint": "Las opciones del parche están deshabilitadas. Se requiere Linux x86-64. Si el servidor cumple este requisito, pulsa Ctrl + F5 para descartar una configuración en caché. Si persiste, revisa la versión del backend y su respuesta de configuración.",
   "panel.repairModDownload": "Reparar descargas de mods",
   "panel.repairModDownload.success": "Reparación completada. Se activaron las comprobaciones automáticas tras actualizar y antes de iniciar mundos.",

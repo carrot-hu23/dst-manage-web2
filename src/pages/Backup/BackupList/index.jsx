@@ -44,7 +44,8 @@ const MyUploadFile = ({reload}) => {
                 reload()
             })
             .catch(error => {
-                console.log(error);
+                message.error(error.response?.data?.msg || error.message);
+                if (error.response?.status === 409) reload();
                 setUploading(false);
             });
     };
@@ -86,7 +87,7 @@ const MyUploadFile = ({reload}) => {
 };
 
 
-const Backup = ({showStatistic}) => {
+const Backup = ({showStatistic, active = true}) => {
 
     const {t} = useTranslation()
     const {cluster} = useParams()
@@ -126,8 +127,8 @@ const Backup = ({showStatistic}) => {
     }
 
     useEffect(() => {
-        updateBackupData()
-    }, [])
+        if (active) updateBackupData()
+    }, [active, cluster])
 
     const rowSelection = {
         selectedRowKeys,

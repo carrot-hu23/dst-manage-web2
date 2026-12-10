@@ -1,4 +1,12 @@
 {
+  "taskClock.browser": "Browser time",
+  "taskClock.server": "Server time",
+  "taskClock.ahead": "The browser clock is about {{seconds}} seconds ahead of the server.",
+  "taskClock.behind": "The browser clock is about {{seconds}} seconds behind the server.",
+  "taskClock.sync": "Tasks use the server clock. Check both system clocks and enable automatic time synchronization (NTP).",
+  "taskClock.unavailable": "Server time is unavailable. The panel will retry automatically.",
+  "version.mismatch": "Frontend {{frontend}} and backend {{backend}} have different versions. Press Ctrl + F5 to refresh. If this persists, update the frontend to match the backend.",
+  "version.missing": "Frontend {{frontend}} could not find the backend version endpoint. Install matching frontend and backend files, then press Ctrl + F5.",
   "setting.dstConfig.bin.patch.disabledHint": "Performance patch options are disabled. Linux x86-64 is required. If your server meets this requirement, press Ctrl + F5 to reload and rule out cached configuration. If still disabled, check the backend version and configuration response.",
   "panel.repairModDownload": "Repair mod downloads",
   "panel.repairModDownload.success": "Repair complete. Automatic checks after game updates and before world starts are enabled.",

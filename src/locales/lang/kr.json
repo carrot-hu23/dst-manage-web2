@@ -1,4 +1,12 @@
 {
+  "taskClock.browser": "브라우저 시간",
+  "taskClock.server": "서버 시간",
+  "taskClock.ahead": "브라우저 시계가 서버보다 약 {{seconds}}초 빠릅니다.",
+  "taskClock.behind": "브라우저 시계가 서버보다 약 {{seconds}}초 느립니다.",
+  "taskClock.sync": "작업은 서버 시간을 따릅니다. 두 시스템의 시계를 확인하고 자동 시간 동기화(NTP)를 켜세요.",
+  "taskClock.unavailable": "서버 시간을 가져올 수 없습니다. 자동으로 다시 시도합니다.",
+  "version.mismatch": "프런트엔드 {{frontend}}와 백엔드 {{backend}}의 버전이 다릅니다. Ctrl + F5로 새로 고친 후에도 표시되면 백엔드와 같은 버전의 프런트엔드로 업데이트하세요.",
+  "version.missing": "프런트엔드 {{frontend}}에서 백엔드 버전 API를 찾을 수 없습니다. 두 버전을 맞춘 뒤 Ctrl + F5로 새로 고치세요.",
   "setting.dstConfig.bin.patch.disabledHint": "성능 패치 옵션이 비활성화되었습니다. Linux x86-64가 필요합니다. 서버가 이 조건을 충족하면 Ctrl + F5로 새로고침하여 이전 설정 캐시의 영향을 확인하세요. 계속 비활성화되면 백엔드 버전과 설정 응답을 확인하세요.",
   "panel.repairModDownload": "모드 다운로드 복구",
   "panel.repairModDownload.success": "복구 완료. 게임 업데이트 후 및 월드 시작 전 자동 확인이 활성화되었습니다.",

@@ -1,4 +1,12 @@
 {
+  "taskClock.browser": "浏览器时间",
+  "taskClock.server": "服务器时间",
+  "taskClock.ahead": "浏览器时间比服务器快约 {{seconds}} 秒。",
+  "taskClock.behind": "浏览器时间比服务器慢约 {{seconds}} 秒。",
+  "taskClock.sync": "定时任务以服务器时间为准。请检查客户端和服务器的系统时间，并开启自动校时（NTP）。",
+  "taskClock.unavailable": "暂时无法读取服务器时间，恢复连接后将自动重试。",
+  "version.mismatch": "前端 {{frontend}} 与后端 {{backend}} 版本不一致。请按 Ctrl + F5 强制刷新；若仍提示，请更新与后端配套的前端文件。",
+  "version.missing": "前端版本为 {{frontend}}，后端未提供版本接口。请确认已安装配套的前后端，然后按 Ctrl + F5 强制刷新。",
   "setting.dstConfig.bin.patch.disabledHint": "性能补丁选项已置灰：仅支持 Linux x86-64。如果服务器符合要求，请先按 Ctrl + F5 强制刷新，排除旧配置缓存；仍不可选时，请检查后端版本及配置响应。",
   "panel.repairModDownload": "修复模组下载",
   "panel.repairModDownload.success": "修复成功，已启用更新后及启动世界前自动检查替换",
