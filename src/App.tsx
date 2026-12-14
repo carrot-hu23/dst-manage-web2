@@ -1,4 +1,5 @@
 import './App.css'
+import VersionNotice from "./components/VersionNotice";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-expect-error
@@ -16,6 +17,7 @@ function App() {
         <>
             <HashRouter>
                 <ThemeProvider2>
+                    <VersionNotice/>
                     <Routes/>
                 </ThemeProvider2>
             </HashRouter>

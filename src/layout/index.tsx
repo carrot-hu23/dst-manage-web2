@@ -34,7 +34,6 @@ import {getAntdLocale, syncDayjsLocale} from "../locales/antdLocale";
 
 const {Link} = Typography;
 
-declare const __APP_VERSION__: string;
 
 export default () => {
 

@@ -13,21 +13,88 @@ import {
     Select,
     Space,
     Table,
-    Tag,
-    TimePicker
+    Tag
 } from "antd";
 
-import {converter} from 'react-js-cron'
 
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
-import {addJobTaskApi, deleteJobTaskApi, getJobTaskListApi} from "../../../api/jobTaskApi.jsx";
+import {addJobTaskApi, deleteJobTaskApi, getJobTaskListApi, getTaskServerTime} from "../../../api/jobTaskApi.jsx";
 import {getLevelListApi} from "../../../api/clusterLevelApi.jsx";
 
 const {Option} = Select;
 const { TextArea } = Input;
 
-export default () => {
+const taskTimeFormat = new Intl.DateTimeFormat(undefined, {
+    timeZone: 'Etc/GMT-8', // IANA name for fixed UTC+8
+    dateStyle: 'short',
+    timeStyle: 'medium',
+    hourCycle: 'h23',
+});
+
+function formatTaskTime(value) {
+    if (!value || value.startsWith('0001-01-01')) return '—';
+    return taskTimeFormat.format(new Date(value));
+}
+
+function TaskClocks() {
+    const {t} = useTranslation();
+    const [sample, setSample] = useState(null);
+    const [unavailable, setUnavailable] = useState(false);
+    const [, tick] = useState(0);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        let pending = false;
+        async function sync() {
+            if (document.hidden || pending) return;
+            pending = true;
+            const start = performance.now();
+            try {
+                const serverMs = await getTaskServerTime(controller.signal);
+                const end = performance.now();
+                if (controller.signal.aborted) return;
+                const uncertainty = (end - start) / 2;
+                setSample({serverMs, midpoint: start + uncertainty, uncertainty});
+                setUnavailable(false);
+            } catch {
+                if (!controller.signal.aborted) {
+                    setSample(null);
+                    setUnavailable(true);
+                }
+            } finally {
+                pending = false;
+            }
+        }
+        void sync();
+        const refresh = window.setInterval(sync, 30000);
+        const clock = window.setInterval(() => tick(n => n + 1), 1000);
+        document.addEventListener('visibilitychange', sync);
+        return () => {
+            controller.abort();
+            window.clearInterval(refresh);
+            window.clearInterval(clock);
+            document.removeEventListener('visibilitychange', sync);
+        };
+    }, []);
+
+    const browserMs = Date.now();
+    const serverMs = sample && sample.serverMs + performance.now() - sample.midpoint;
+    const delta = sample ? browserMs - serverMs : 0;
+    const warn = sample && Math.abs(delta) > 5000 + sample.uncertainty;
+    return <div style={{marginBottom: 16}}>
+        <Space wrap>
+            <span>{t('taskClock.browser')} (UTC+8)　{taskTimeFormat.format(browserMs)}</span>
+            <span>{t('taskClock.server')} (UTC+8)　{sample ? taskTimeFormat.format(serverMs) : '—'}</span>
+        </Space>
+        {unavailable && <Alert type="warning" showIcon message={t('taskClock.unavailable')}/>}
+        {warn && <Alert type="warning" showIcon message={t(delta > 0 ? 'taskClock.ahead' : 'taskClock.behind', {
+            seconds: Math.round(Math.abs(delta) / 1000),
+        })} description={t('taskClock.sync')}/>}
+    </div>;
+}
+
+export default ({active}) => {
 
     const {t} = useTranslation()
     const jobTaskEnum = {
@@ -98,20 +165,16 @@ export default () => {
             key: 'cron',
         },
         {
-            title: t('setting.timedTask.column.prev'),
+            title: `${t('setting.timedTask.column.prev')} (UTC+8)`,
             dataIndex: 'prev',
             key: 'prev',
-            render: (text, record) => (
-                <span>{new Date(record.prev).toLocaleString()}</span>
-            ),
+            render: formatTaskTime,
         },
         {
-            title: t('setting.timedTask.column.next'),
+            title: `${t('setting.timedTask.column.next')} (UTC+8)`,
             dataIndex: 'next',
             key: 'next',
-            render: (text, record) => (
-                <span>{new Date(record.next).toLocaleString()}</span>
-            ),
+            render: formatTaskTime,
         },
         {
             title: t('setting.timedTask.column.valid'),
@@ -188,45 +251,19 @@ export default () => {
                 })
         },[])
 
-        const onChange = (time, timeString) => {
-            console.log(time, timeString);
-            const converted = converter.getCronStringFromValues(
-                'day', // period: 'year' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'reboot'
-                [], // months: number[] | undefined
-                [],  // monthDays: number[] | undefined
-                [], // weekDays: number[] | undefined
-                [time.$H], // hours: number[] | undefined
-                [time.$m], // minutes: number[] | undefined
-                false // humanizeValue?: boolean
-            )
-
-            console.log('cron string:', converted)
-
-        };
-
         const [form] = Form.useForm()
-        const handleOk = () => {
-            form.validateFields().then(() => {
-                setIsModalOpen(false);
-            }).catch(err => {
-                // 验证不通过时进入
-                message.error(err.errorFields[0].errors[0])
-            });
-            const data = form.getFieldsValue()
-
-            if (activeTab === 'default') {
-                data.cron = converter.getCronStringFromValues(
-                    'day', // period: 'year' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'reboot'
-                    [], // months: number[] | undefined
-                    [],  // monthDays: number[] | undefined
-                    [], // weekDays: number[] | undefined
-                    [data.date.$H], // hours: number[] | undefined
-                    [data.date.$m], // minutes: number[] | undefined
-                    false // humanizeValue?: boolean
-                )
+        const handleOk = async () => {
+            let data;
+            try {
+                data = await form.validateFields();
+            } catch {
+                return;
             }
-            console.log(data)
-
+            if (activeTab === 'default') {
+                const [hour, minute] = data.date.split(':').map(Number);
+                data.cron = `${minute} ${hour} * * *`;
+                delete data.date;
+            }
             // eslint-disable-next-line no-restricted-syntax
             for (const level of levels) {
                 if (level.uuid === data.levelName) {
@@ -236,6 +273,7 @@ export default () => {
             }
             addJobTaskApi("", data).then((response => {
                 if (response.code === 200) {
+                    setIsModalOpen(false);
                     getJobTaskList();
                     message.success(t('setting.timedTask.create.ok'));
                 } else {
@@ -275,16 +313,16 @@ export default () => {
                     <br/>
                     {activeTab === 'default' && <div>
                         <Form.Item
-                            label={t('setting.timedTask.form.time')}
+                            label={`${t('setting.timedTask.form.time')} (UTC+8)`}
                             name='date'
                             rules={[{required: true, message: t('setting.timedTask.form.time.required'),},]}
                         >
-                            <TimePicker onChange={onChange} format={'HH:mm'} />
+                            <Input type="time" step={60} />
                         </Form.Item>
                     </div>}
                     {activeTab === 'custom' && <div>
                         <Form.Item
-                            label={t('setting.timedTask.form.cron')}
+                            label={`${t('setting.timedTask.form.cron')} (UTC+8)`}
                             name='cron'
                             rules={[
                                 { required: true, message: t('setting.timedTask.form.cron.required') },
@@ -361,6 +399,7 @@ export default () => {
     }
 
     return (<>
+                {active && <TaskClocks/>}
                 <div>
                     <Space size={16} wrap>
                         <Button type="primary" onClick={() => {setIsOpenAddJobTask(true)}}>
