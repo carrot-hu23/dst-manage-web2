@@ -6,6 +6,7 @@ import './mod.css';
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import {getModInfo} from "../../../../api/modApi.jsx";
+import ModThumbnail from "../../ModThumbnail.jsx";
 
 async function subscribeMod(lang, t, cluster, modid, setModList, setStartLoading) {
     setStartLoading(true)
@@ -49,11 +50,7 @@ const ModItem = (props) => {
                 {mod?.installed && <>
                     <div style={{display: "flex", justifyContent: "stretch", flex: "1", overflow: "hidden"}}>
                         <div style={{flexBasis: "20%", marginRight: "20px"}}>
-                            <img
-                                style={{display: "inline-block", maxWidth: "auto"}}
-                                alt="example"
-                                src={props.mod.img}
-                            />
+                            <ModThumbnail src={props.mod.img}/>
                         </div>
 
                         <div style={{flexBasis: "80%", overflow: "hidden"}}>
@@ -111,10 +108,7 @@ const ModItem = (props) => {
             <Row>
                 {mod?.installed === false && <>
                     <Col flex="64px">
-                        <img
-                            alt="example"
-                            src={props?.mod?.img}
-                        />
+                        <ModThumbnail src={props.mod.img}/>
                     </Col>
                     <Col flex="auto" style={{paddingLeft: '16px'}}>
                         <Row>

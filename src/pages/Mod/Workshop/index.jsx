@@ -13,21 +13,13 @@ import {fShortenNumber} from "../../../utils/formatNumber";
 const {Search} = Input;
 const {Meta} = Card;
 
-const extractAuthorId = (authorUrl) => {
-    if (!authorUrl) return '';
-    const match = authorUrl.match(/profiles\/(\d+)/);
-    return match ? match[1] : '';
-};
-
-const ModCard2 = ({modinfo, addModList, subscribe}) => {
+const ModCard2 = ({modinfo, author, addModList, subscribe}) => {
 
     const { t } = useTranslation()
 
     const [loading, setLoading] = useState(false)
     const workshopUrl = `https://steamcommunity.com/sharedfiles/filedetails/?id=${modinfo.id}`
     const openWorkshop = () => window.open(workshopUrl, '_blank', 'noopener,noreferrer')
-    const authorId = extractAuthorId(modinfo.author);
-    const authorText = authorId || modinfo.author || '-'
     const favoriteCount = modinfo?.vote?.num ?? modinfo?.favorited ?? modinfo?.favorite ?? 0
 
     return (
@@ -48,7 +40,7 @@ const ModCard2 = ({modinfo, addModList, subscribe}) => {
                     href={workshopUrl}
                     rel="noreferrer"
                     onClick={(event) => event.stopPropagation()}>
-                    <img alt="example" style={{
+                    <img alt="" loading="lazy" decoding="async" style={{
                         height: 160,
                         objectFit: 'cover',
                         width: '100%'
@@ -68,7 +60,7 @@ const ModCard2 = ({modinfo, addModList, subscribe}) => {
                 style={{marginBottom: 8}}
             />
 
-            <div style={{
+            {typeof author === 'string' && author.trim() && <div style={{
                 fontSize: '12px',
                 color: '#999',
                 marginBottom: 4,
@@ -76,8 +68,8 @@ const ModCard2 = ({modinfo, addModList, subscribe}) => {
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
             }}>
-                {t('mod.author')}: {authorText}
-            </div>
+                {t('mod.author')}: {author}
+            </div>}
 
             {modinfo.vote && (
                 <div style={{
@@ -132,7 +124,7 @@ const ModCard2 = ({modinfo, addModList, subscribe}) => {
     )
 }
 
-export default ({addModList}) => {
+export default ({addModList, authors}) => {
 
     const { t } = useTranslation()
     const { i18n } = useTranslation();
@@ -238,7 +230,8 @@ export default ({addModList}) => {
                         <Row gutter={[16, 16]}>
                             {modList.map(modinfo => (
                                 <Col key={modinfo.id} xs={24} sm={8} md={8} lg={4} xl={4}>
-                                    <ModCard2 modinfo={modinfo} addModList={addModList} subscribe={subscribe}/>
+                                    <ModCard2 modinfo={modinfo} author={authors.get(String(modinfo.id))}
+                                              addModList={addModList} subscribe={subscribe}/>
                                 </Col>
                             ))}
                         </Row>

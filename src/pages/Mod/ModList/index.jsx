@@ -34,11 +34,6 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
     }, [selectedLevelUuid])
     const [showModTips1Alert, setShowModTips1Alert] = useState(true)
 
-    const changeMod = (mod) => {
-        const _mod = _.cloneDeep(mod);
-        setMod(_mod)
-    }
-
     const changeEnable = (modId) => {
         const newModList = modList.map(mod =>
             mod.modid === modId ? { ...mod, enable: !mod.enable } : mod
@@ -61,10 +56,10 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                     }
                 }
             }
-            for (const {modid, enable} of targetModList) {
+            for (const {modid, enable, option_defaults} of targetModList) {
                 if (enable === undefined) continue
                 const workshop = isWorkshopId(modid) ? `workshop-${modid}` : modid
-                const defaults = enable ? modConfigOptionsRef.current[modid] : {}
+                const defaults = enable ? (option_defaults ?? modConfigOptionsRef.current[modid]) : {}
                 const options = {...defaults, ...defaultConfigOptionsRef.current.get(modid)}
                 workShops[workshop] = {
                     configuration_options: _.omitBy(options, (v, key) => key === 'null' || v == null),
@@ -316,7 +311,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                                         <ModItem
                                             key={item.modid}
                                             mod={item}
-                                            changeMod={changeMod}
+                                            changeMod={setMod}
                                             changeEnable={changeEnable}
                                             removeMod={removeMod}
                                             setModList={setModList}
@@ -327,8 +322,8 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                         </Col>
                         <Col span={14} xs={24} md={14} lg={14}>
                             {mod.modid !== undefined && <ModConfigOptions
+                                key={JSON.stringify([selectedLevelUuid, mod.modid])}
                                 mod={mod}
-                                setMod={setMod}
                                 setModList={setModList}
                                 defaultConfigOptionsRef={defaultConfigOptionsRef}
                                 modConfigOptionsRef={modConfigOptionsRef}

@@ -1,10 +1,11 @@
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {Badge, Button, Drawer, message, Modal, Popconfirm, Space, Spin, Typography} from "antd";
 import {useTranslation} from "react-i18next";
 import {useParams} from "react-router-dom";
 
 import {timestampToString} from "../../../utils/dateUitls";
-import {updateModApi} from "../../../api/modApi.jsx";
+import {getModInfoFileApi, updateModApi} from "../../../api/modApi.jsx";
+import ModThumbnail from "../ModThumbnail.jsx";
 
 import OptionSelect from "./OptionsSelect/index.jsx";
 import i18n from "i18next";
@@ -14,10 +15,11 @@ const { Paragraph } = Typography;
 
 const ModInfo = ({mod}) => {
     const {t} = useTranslation()
+    const author = mod.mod_config?.author
     return (
         <>
             <Space size={16} wrap>
-                <img alt="example" src={mod?.img}/>
+                <ModThumbnail src={mod.img}/>
                 <div>
                     <span style={{
                         fontSize: '16px',
@@ -28,7 +30,7 @@ const ModInfo = ({mod}) => {
                     <br/>
                     <span>{t('mod.modid')}:{mod?.modid}</span>
                     <br/>
-                    <span>{t('mod.author')}: {mod?.mod_config?.author !== undefined ? mod?.mod_config?.author.slice(0, 20) : ""}</span>
+                    {typeof author === 'string' && author.trim() && <span>{t('mod.author')}: {author}</span>}
                 </div>
                 <div>
                     <span>{t('mod.version')}: {mod?.mod_config?.version}</span>
@@ -59,6 +61,34 @@ export default ({mod, setModList, defaultConfigOptionsRef, modConfigOptionsRef})
     const [savePreferenceLoading, setSavePreferenceLoading] = useState(false)
 
     const {saveModPreference} = useModPreferences()
+
+    // 旧版接口已返回完整配置。精简列表仅在打开抽屉时读取本地 modinfo。
+    const needsConfig = mod.installed && mod.option_defaults !== undefined && !mod.configLoaded
+    useEffect(() => {
+        if (!open || !needsConfig) return
+        let active = true
+        getModInfoFileApi(cluster, mod.modid).then(resp => {
+            if (!active) return
+            if (resp?.code !== 200 || resp.data?.modid !== mod.modid) throw new Error()
+            const raw = resp.data.mod_config
+            const config = (typeof raw === 'string' ? JSON.parse(raw || '{}') : raw) ?? {}
+            if (config.configuration_options != null && !Array.isArray(config.configuration_options)) {
+                throw new Error('Invalid configuration_options')
+            }
+            // 更新或重新订阅会替换摘要，旧请求不能覆盖新版本。
+            setModList(current => current.map(item =>
+                item.modid === mod.modid && item.option_defaults === mod.option_defaults
+                    ? {...item, mod_config: {...config, configuration_options: config.configuration_options ?? undefined}, configLoaded: true}
+                    : item
+            ))
+        }).catch(() => {
+            if (active) {
+                setOpen(false)
+                message.warning(t('mod.fetch.error'))
+            }
+        })
+        return () => { active = false }
+    }, [open, needsConfig, cluster, mod.modid, mod.option_defaults, setModList, t])
 
     function updateMod() {
         setSpinning(true)
@@ -180,7 +210,7 @@ export default ({mod, setModList, defaultConfigOptionsRef, modConfigOptionsRef})
                     //     </Button>
                     // }
                 >
-                    <div>
+                    {needsConfig ? <Spin/> : <div>
                         {mod?.mod_config?.configuration_options !== undefined && (
                             <OptionSelect
                                 mod={mod}
@@ -204,7 +234,7 @@ export default ({mod, setModList, defaultConfigOptionsRef, modConfigOptionsRef})
                             <br/>
                             <span>{t('mod.tips4')}</span>
                         </>}
-                    </div>
+                    </div>}
                 </Drawer>
 
             </Spin>

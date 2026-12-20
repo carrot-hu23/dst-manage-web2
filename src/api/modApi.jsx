@@ -15,7 +15,7 @@ async function getModInfo(lang,cluster,modId) {
     if (lang.includes('zh')) {
         lang = 'zh'
     }
-    const url = `/api/mod/${modId}?lang=${lang}`
+    const url = `/api/mod/${modId}?lang=${lang}&view=summary`
     const response = await http.get(url,{
         timeout: 1000*60*10,
         headers: {
@@ -36,7 +36,7 @@ async function deleteModInfo(cluster,modId) {
 }
 
 async function getMyModInfoList(cluster) {
-    const url = '/api/mod'
+    const url = '/api/mod?view=summary'
     const response = await http.get(url,{
         headers: {
             'Cluster': cluster,
@@ -65,7 +65,7 @@ async function updateModinfosApi(lang) {
 
 
 async function getModInfoFileApi(cluster,modId) {
-    const url = `/api/mod/modinfo/${modId}`
+    const url = `/api/mod/modinfo/${encodeURIComponent(modId)}`
     const response = await http.get(url,{
         headers: {
             'Cluster': cluster,
@@ -78,7 +78,7 @@ async function updateModApi(cluster,modId, lang) {
     if (lang.includes('zh')) {
         lang = 'zh'
     }
-    const url = `/api/mod/${modId}?lang=${lang}`
+    const url = `/api/mod/${modId}?lang=${lang}&view=summary`
     const response = await http.put(url,{},{
         headers: {
             'Cluster': cluster,

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import {message, Skeleton, Tabs} from "antd";
@@ -24,7 +24,15 @@ export default () => {
 
     // 模组列表展示数据
     const [modList, setmodList] = useState([])
+    // 仅订阅和明确禁用都显示为关闭，分组时保留各自的配置状态和组内顺序。
+    const sortedModList = useMemo(() => [
+        ...modList.filter(mod => mod.enable),
+        ...modList.filter(mod => !mod.enable)
+    ], [modList])
     const subscriptions = useRef(new Map())
+    const authors = useMemo(() => new Map(modList
+        .filter(mod => mod.installed)
+        .map(mod => [mod.modid, mod.mod_config?.author])), [modList])
     // 模组默认的配置项 Module default configuration items
     const defaultConfigOptionsRef = useRef(new Map())
     // 模组配置项
@@ -36,20 +44,19 @@ export default () => {
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true)
-            const modInfoListResp = await getMyModInfoList(cluster)
+            const [modInfoListResp, loadedLevels, preferences] = await Promise.all([
+                getMyModInfoList(cluster), reFlushLevels(cluster), getAllPreferences()
+            ])
             if (modInfoListResp.code !== 200) {
                 message.warning(t('mod.fetch.error'))
-                setLoading(false)
                 return
             }
             subscriptions.current = new Map((modInfoListResp.data ?? []).map(mod => [mod.modid, mod]))
-            const loadedLevels = await reFlushLevels(cluster)
             const defaultLevel = findDefaultLevel(loadedLevels)
-            preferencesRef.current = await getAllPreferences()
+            preferencesRef.current = preferences
             initModConfigList(defaultLevel)
-            setLoading(false)
         }
-        fetchData()
+        fetchData().catch(() => message.warning(t('mod.fetch.error'))).finally(() => setLoading(false))
 
     }, [])
 
@@ -92,15 +99,15 @@ export default () => {
             const {modid} = mod
             const override = overrides.get(modid)
             const options = mod.mod_config?.configuration_options
-            const defaults = {}
-            if (Array.isArray(options)) {
+            const defaults = mod.option_defaults ?? {}
+            if (!mod.option_defaults && Array.isArray(options)) {
                 for (const item of options) {
                     if (item.default !== '' && item.name !== "null" && item.name !== undefined) {
                         defaults[item.name] = item.default
                     }
                 }
             }
-            modOptions[modid] = defaults
+            modOptions[modid] = {...defaults}
             const config = override?.configuration_options ?? applyPreference(modid, preferencesRef.current)
             currentOptions.set(modid, {...config})
             // undefined 表示仅订阅，false 表示世界中明确禁用，二者保存时不能混用。
@@ -112,7 +119,7 @@ export default () => {
         overrides.forEach((override, modid) => {
             currentOptions.set(modid, override.configuration_options)
             visibleModList.push({
-                mod_config: {author: "unknown", name: "unknown"},
+                mod_config: {},
                 name: "",
                 update: false,
                 modid,
@@ -121,7 +128,6 @@ export default () => {
             })
         })
 
-        visibleModList.sort((a, b) => Number(b.enable) - Number(a.enable))
         defaultConfigOptionsRef.current = currentOptions
         modConfigOptionsRef.current = modOptions
         setmodList(visibleModList)
@@ -150,7 +156,7 @@ export default () => {
         {
             key: '1',
             label: t('mod.Setting'),
-            children: (selectedLevelUuid || !levels?.length) && <ModList modList={modList} setModList={setmodList}
+            children: (selectedLevelUuid || !levels?.length) && <ModList modList={sortedModList} setModList={setmodList}
                                defaultConfigOptionsRef={defaultConfigOptionsRef}
                                modConfigOptionsRef={modConfigOptionsRef}
                                changeLevel={changeLevel}
@@ -160,7 +166,7 @@ export default () => {
         {
             key: '2',
             label: t('mod.Subscribe'),
-            children: <Workshop addModList={setmodList}/>,
+            children: <Workshop addModList={setmodList} authors={authors}/>,
         },
         {
             key: '3',
