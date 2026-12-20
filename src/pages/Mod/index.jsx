@@ -24,13 +24,14 @@ export default () => {
 
     // 模组列表展示数据
     const [modList, setmodList] = useState([])
-    const [modDataList, setModDataList] = useState([])
+    const subscriptions = useRef(new Map())
     // 模组默认的配置项 Module default configuration items
     const defaultConfigOptionsRef = useRef(new Map())
     // 模组配置项
     const modConfigOptionsRef = useRef({})
 
     const {getAllPreferences, applyPreference} = useModPreferences()
+    const preferencesRef = useRef({})
 
     useEffect(() => {
         const fetchData = async () => {
@@ -38,23 +39,14 @@ export default () => {
             const modInfoListResp = await getMyModInfoList(cluster)
             if (modInfoListResp.code !== 200) {
                 message.warning(t('mod.fetch.error'))
+                setLoading(false)
                 return
             }
-            let modList = modInfoListResp.data
-            if (modList === null) {
-                modList = []
-            }
-            setmodList([...modList])
-            setModDataList([...modList])
-            // modInfoListResp.data
+            subscriptions.current = new Map((modInfoListResp.data ?? []).map(mod => [mod.modid, mod]))
             const loadedLevels = await reFlushLevels(cluster)
             const defaultLevel = findDefaultLevel(loadedLevels)
-            if (defaultLevel) {
-                setSelectedLevelUuid(defaultLevel.uuid)
-                await initModConfigList(defaultLevel.modoverrides, modList, setmodList, defaultConfigOptionsRef, modConfigOptionsRef)
-            } else {
-                setmodList([])
-            }
+            preferencesRef.current = await getAllPreferences()
+            initModConfigList(defaultLevel)
             setLoading(false)
         }
         fetchData()
@@ -71,134 +63,85 @@ export default () => {
         return levelList.find(level => level.uuid === 'Master') || levelList[0]
     }
 
-    async function changeLevel(newLevel) {
+    function changeLevel(newLevel) {
         const selectedLevel = levels.find(level=>level.uuid === newLevel)
         if (!selectedLevel) {
             message.warning(t('level.fetch.error'))
             return
         }
-        setSelectedLevelUuid(newLevel)
-        const modoverrides = selectedLevel.modoverrides
-        const newModDataList = modDataList.map(a=>{
-            return {...a}
-        })
-        await initModConfigList(modoverrides, newModDataList, setmodList, defaultConfigOptionsRef, modConfigOptionsRef)
+        initModConfigList(selectedLevel)
     }
 
-    async function initModConfigList(modoverrides, subscribeModList, setModList, defaultConfigOptionsRef, modConfigOptionsRef) {
-        const workshopMap = parseModoverrides(modoverrides);
-        //console.log("workshopMap", workshopMap)
+    // 新订阅或更新的模组跨世界可用。从单个世界移除不等于取消订阅。
+    useEffect(() => {
+        for (const mod of modList) {
+            if (mod.installed) subscriptions.current.set(mod.modid, mod)
+        }
+    }, [modList])
 
-        // subscribeModList.push({
-        //     mod_config: {
-        //         author: "kelei",
-        //         description: "禁用本地所有模组，tips: 这个只是个虚拟的模组，只是兼容了下。如果不知道是干什么用的请不要开启！！！ 不支持自定禁用某些模组 \n\n 请勿乱点！！！\n\n 如果要删除，对应模组配置里面的 client_mods_disabled = {\n" +
-        //             "    configuration_options = {},\n" +
-        //             "    enabled = true,\n" +
-        //             "  },",
-        //         name: "client_mods_disabled",
-        //         configuration_options: []
-        //     },
-        //     enable: false,
-        //     update: false,
-        //     modid: "client_mods_disabled",
-        //     installed: true,
-        //     name: "client_mods_disabled",
-        //     img: "https://steamuserimages-a.akamaihd.net/ugc/1829046490069435373/B2073D1E5B13DA00D29D316FC946C154C0854146/?imw=64&imh=64&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=true"
-        //
-        // })
+    function initModConfigList(level) {
+        const overrides = parseModoverrides(level?.modoverrides)
+        if (!overrides) return
+        setSelectedLevelUuid(level?.uuid ?? '')
         const modOptions = {}
+        const currentOptions = new Map()
         const visibleModList = []
-        const subscribeModMap = new Map()
-        subscribeModList.forEach(mod => {
+
+        // 订阅决定是否显示，当前世界的配置只决定开关和选项。
+        for (const mod of subscriptions.current.values()) {
             const {modid} = mod
-            subscribeModMap.set(modid, mod)
-            const options = mod.mod_config.configuration_options
-            if (typeof options === 'object' && options !== undefined && options !== null) {
-                const defaultOptions = {}
-                options?.forEach((item) => {
+            const override = overrides.get(modid)
+            const options = mod.mod_config?.configuration_options
+            const defaults = {}
+            if (Array.isArray(options)) {
+                for (const item of options) {
                     if (item.default !== '' && item.name !== "null" && item.name !== undefined) {
-                        defaultOptions[item.name] = item.default
-                    }
-                })
-                modOptions[modid] = defaultOptions
-            }
-            if (workshopMap.has(modid)) {
-                mod.enable = true
-                mod.installed = true
-                visibleModList.push(mod)
-            }
-        });
-
-        // 一次性获取所有模组的偏好配置
-        const allPreferences = await getAllPreferences()
-
-        if (allPreferences) {
-            // 遍历所有模组，仅对未启用的模组应用已保存的偏好配置
-            subscribeModList.forEach((mod) => {
-                const {modid} = mod
-
-                // 只有模组未启用时，才应用保存的偏好配置
-                // 已启用的模组使用 workshopMap 中当前的配置（即实际生效的配置）
-                if (!mod.enable) {
-                    const defaultConfig = modOptions[modid] || {}
-                    const savedPreference = allPreferences[modid]
-
-                    if (savedPreference) {
-                        // 智能合并：保留新增的配置项，同时应用已保存的偏好
-                        const mergedConfig = applyPreference(modid, defaultConfig, savedPreference)
-                        workshopMap.set(modid, mergedConfig)
+                        defaults[item.name] = item.default
                     }
                 }
-            })
+            }
+            modOptions[modid] = defaults
+            const config = override?.configuration_options ?? applyPreference(modid, preferencesRef.current)
+            currentOptions.set(modid, {...config})
+            // undefined 表示仅订阅，false 表示世界中明确禁用，二者保存时不能混用。
+            visibleModList.push({...mod, installed: true, enable: override?.enabled})
+            overrides.delete(modid)
         }
 
-        // 如果当前世界的 modoverrides 中有未订阅/未安装的 mod，仍显示出来用于编辑或删除。
-        workshopMap.forEach((value, key) => {
-            if (subscribeModMap.get(key) === undefined) {
-                console.log("not subscribe mod: ", key)
-                visibleModList.push({
-                    mod_config: {
-                        author: "unknown",
-                        name: "unknown"
-                    },
-                    name: "",
-                    update: false,
-                    modid: key,
-                    installed: false,
-                    enable: true
-                })
-            }
-        });
+        // 仅在当前世界有配置的模组仍可补装或移除。
+        overrides.forEach((override, modid) => {
+            currentOptions.set(modid, override.configuration_options)
+            visibleModList.push({
+                mod_config: {author: "unknown", name: "unknown"},
+                name: "",
+                update: false,
+                modid,
+                installed: false,
+                enable: override.enabled
+            })
+        })
 
-        visibleModList.sort((a, b) => {
-            if (a.enable === b.enable) {
-                return 0;
-            }
-            if (a.enable) {
-                return -1; // a在前
-            }
-            return 1; // b在前
-        });
-
-        setModList(visibleModList || [])
-        defaultConfigOptionsRef.current = workshopMap
+        visibleModList.sort((a, b) => Number(b.enable) - Number(a.enable))
+        defaultConfigOptionsRef.current = currentOptions
         modConfigOptionsRef.current = modOptions
+        setmodList(visibleModList)
     }
 
     function parseModoverrides(modoverrides) {
-        console.log(modoverrides)
+        if (!modoverrides) return new Map()
         try {
-            const result = parse(modoverrides);
-            const keys = Object.keys(result)
-            const workshopMap = new Map();
-            keys.forEach(workshopId => {
-                workshopMap.set(workshopId.replace('workshop-', '').replace('"', '').replace('"', ''), {...result[workshopId].configuration_options})
-            })
-            console.log("modoverrides 解析对象", workshopMap)
-            return workshopMap
+            const overrides = new Map()
+            for (const [key, entry] of Object.entries(parse(modoverrides))) {
+                const modid = key.replaceAll('"', '').replace(/^workshop-/, '')
+                overrides.set(modid, {
+                    enabled: entry?.enabled !== false,
+                    configuration_options: {...entry?.configuration_options}
+                })
+            }
+            return overrides
         } catch (error) {
-            return new Map()
+            message.warning(t('mod.parse.error'))
+            return null
         }
     }
 
@@ -207,7 +150,7 @@ export default () => {
         {
             key: '1',
             label: t('mod.Setting'),
-            children: <ModList modList={modList} setModList={setmodList}
+            children: (selectedLevelUuid || !levels?.length) && <ModList modList={modList} setModList={setmodList}
                                defaultConfigOptionsRef={defaultConfigOptionsRef}
                                modConfigOptionsRef={modConfigOptionsRef}
                                changeLevel={changeLevel}

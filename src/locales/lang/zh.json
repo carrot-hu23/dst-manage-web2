@@ -1,4 +1,5 @@
 {
+  "page.loadFailed": "页面加载失败，请刷新页面后重试。刷新会丢失未保存的更改。",
   "taskClock.browser": "浏览器时间",
   "taskClock.server": "服务器时间",
   "taskClock.ahead": "浏览器时间比服务器快约 {{seconds}} 秒。",
@@ -793,6 +794,7 @@
   "panel.serverLog.notRunning": "未运行/未知",
   "panel.serverLog.timeExplanation": "日志行首的 [HH:MM:SS] 是 DST 分片进程启动后的日志相对时间，不是系统时间；进程运行时长：{{elapsed}}",
   "panel.serverLog": "服务器日志",
+  "panel.serverLog.openEditor": "用 Monaco 查看日志",
   "panel.setTemperature25": "25温度",
   "panel.slot": "槽位 {{n}}",
   "panel.starting": "启动中",

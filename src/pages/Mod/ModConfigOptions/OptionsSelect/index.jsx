@@ -33,7 +33,7 @@ const OptionSelect = ({mod, defaultConfigOptionsRef, modConfigOptionsRef}) => {
                 console.log("newDefaultValue.get(mod.modid): ", newDefaultValue.get(mod.modid))
                 if (newDefaultValue.get(mod.modid) === undefined || newDefaultValue.get(mod.modid) === null) {
                     const obj = {
-                        fieldName: fieldValue
+                        [fieldName]: fieldValue
                     }
                     newDefaultValue.set(mod.modid, obj)
                 } else {

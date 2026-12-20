@@ -1,12 +1,13 @@
 import React, {useEffect, useState} from "react";
 import {Alert, Col, message, Row, Select, Tabs} from "antd";
-import {parse, format} from "lua-json";
+import {parse} from "lua-json";
+// @ts-expect-error luaparse does not ship TypeScript declarations.
+import luaparse from "luaparse";
 import './index.css';
 import {useTranslation} from "react-i18next";
 import i18n from "../../locales/i18n.tsx";
 
 function getLevelObject(value: string): Record<string, any> {
-    value = value.replace(/\n/g, "")
     try {
         return parse(value)
     } catch (error) {
@@ -16,56 +17,76 @@ function getLevelObject(value: string): Record<string, any> {
     }
 }
 
+type LuaNode = {
+    type: string;
+    range: [number, number];
+    fields?: {key?: {type: string; name?: string; raw?: string}; value: LuaNode}[];
+};
+
+function tableField(table: LuaNode, name: string) {
+    if (table.type !== 'TableConstructorExpression') throw new Error('Expected a Lua table');
+    // The last assignment wins when a key occurs more than once.
+    return table.fields?.slice().reverse().find(({key}) =>
+        key?.type === 'Identifier' ? key.name === name :
+            key?.type === 'StringLiteral' && parse('return ' + key.raw) === name
+    )?.value;
+}
+
+// Edit just the selected value. Reformatting the entire table loses comments
+// and turns escaped line breaks in descriptions into invalid short strings.
+function updateOverride(source: string, name: string, value: string) {
+    const {body} = luaparse.parse(source, {ranges: true, comments: false});
+    if (body.length !== 1 || body[0].type !== 'ReturnStatement' || body[0].arguments.length !== 1) {
+        throw new Error('Expected a returned world configuration');
+    }
+    const root: LuaNode = body[0].arguments[0];
+    const overrides = tableField(root, 'overrides');
+    const current = overrides && tableField(overrides, name);
+    const literal = JSON.stringify(value);
+    let result: string;
+    if (current) {
+        const [start, end] = current.range;
+        result = source.slice(0, start) + literal + source.slice(end);
+    } else {
+        const pos = (overrides ?? root).range[0] + 1;
+        const pair = '[' + JSON.stringify(name) + ']=' + literal;
+        const field = overrides ? pair : 'overrides={' + pair + '}';
+        result = source.slice(0, pos) + field + ', ' + source.slice(pos);
+    }
+    if (parse(result)?.overrides?.[name] !== value) throw new Error('Invalid world setting');
+    return result;
+}
+
 interface GroupProps {
-    leveldataoverride?: string;
+    leveldataoverride: string;
     data: Record<string, Record<string, any>>;
     url: string;
     leveldataoverrideObject: Record<string, any>;
     onStateChange: (name: string, newValue: any) => void;
     changeValue: (value: string) => void;
-    type: string;
-    isWorldGen?: boolean;
 }
 
 const Group: React.FC<GroupProps> = ({
-                                         leveldataoverride,
-                                         data,
-                                         url,
-                                         leveldataoverrideObject,
-                                         onStateChange,
-                                         changeValue,
-                                         type,
-                                         isWorldGen
-                                     }) => {
-
-    // console.log(leveldataoverride, data, url, leveldataoverrideObject);
-
-    function getWebp(key: string, key2: string) {
-        if (type === 'porkland' && key === 'global' && isWorldGen) {
-            return url
-        }
-        if (type === 'porkland' && (key === 'survivors' || key === 'global')) {
-            return './misc/worldsettings_customization.webp'
-        }
-        const list = [
-            'task_set', 'boons', 'rock', 'mushroom', 'weather',
-        ]
-        if (type === 'porkland' && list.includes(key2)) {
-            return './misc/worldgen_customization.webp'
-        }
-        return url
+    leveldataoverride, data, url, leveldataoverrideObject, onStateChange, changeValue
+}) => {
+    function iconStyle(group: string, item: any) {
+        const atlas = item.atlas ?? data[group].atlas
+        const sheet = atlas.name ? `/misc/${atlas.name}.webp` : url
+        // 游戏原图每格 128 像素，随面板发布的图集每格 64 像素。
+        const x = Math.round(item.image.x * atlas.width / atlas.item_size) * 64
+        const y = Math.round(item.image.y * atlas.height / atlas.item_size) * 64
+        return {backgroundImage: `url(${sheet})`, backgroundPosition: `-${x}px -${y}px`}
     }
 
-    // @ts-ignore
     return (
         <>
-            {Object.keys(data)
+            {Object.keys(data ?? {})
                 .sort((a, b) => data[a].order - data[b].order)
                 .map(key =>
                     <div key={key} style={{ overflow: 'hidden' }}>
                         <h3>{data[key].text}</h3>
                         <Row gutter={[16, 16]}>
-                            {Object.entries(data[key].items)
+                            {Object.entries<Record<string, any>>(data[key].items)
                                 .map(([key2, value]) =>
                                     <Col key={key2} xs={24} sm={12} md={8} lg={8} xl={4}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -73,31 +94,16 @@ const Group: React.FC<GroupProps> = ({
                                                 width: '64px',
                                                 height: '64px',
                                                 flexShrink: 0,
-                                                backgroundImage: `url(${getWebp(key, key2)})`,
-                                                // @ts-ignore
-                                                backgroundPosition: `-${Math.round(value?.image?.x * data[key].atlas.width / data[key].atlas.item_size) * 100}% -${Math.round(value.image.y * data[key].atlas.height / data[key].atlas.item_size) * 100}%`
+                                                ...iconStyle(key, value)
                                             }}/>
                                             <div style={{ flex: 1, minWidth: 0 }}>
                                                 <span>{value.text}</span>
                                                 <Item
-                                                    // @ts-ignore
-                                                    options={
-                                                        // @ts-ignore
-                                                        ((value.desc !== undefined && value.desc !== null) && Object.entries(value.desc).map(([k, v]) => ({
-                                                            value: k,
-                                                            label: v,
-                                                        }))) || (data[key].desc !== undefined &&
-                                                            data[key].desc !== null) &&
-                                                        Object.entries(data[key].desc).map(([k, v]) => ({
-                                                            value: k,
-                                                            label: v,
-                                                        }))
-                                                    }
-                                                    currentValue={leveldataoverrideObject[key2]}
-                                                    // @ts-ignore
+                                                    options={Object.entries<string>(value.desc ?? data[key].desc ?? {}).map(([value, label]) => ({value, label}))}
+                                                    currentValue={leveldataoverrideObject?.[key2]}
                                                     defaultValue={value.value}
                                                     name={key2}
-                                                    leveldataoverride={leveldataoverride}
+                                                    leveldataoverride={leveldataoverride ?? ''}
                                                     onStateChange={onStateChange}
                                                     changeValue={changeValue}
                                                 />
@@ -132,20 +138,12 @@ const Item: React.FC<ItemProps> = ({
                                        changeValue
                                    }) => {
     const {t} = useTranslation();
-    const [isDefault, setIsDefault] = useState(true);
+    const isDefault = currentValue == null || currentValue === defaultValue;
 
-    useEffect(() => {
-        setIsDefault(currentValue === defaultValue);
-    }, [currentValue, defaultValue]);
-
-    function handleChange(value: any) {
+    function handleChange(value: string) {
         try {
-            console.log("value", value)
-            setIsDefault(value === defaultValue);
-            const data: Record<string, any> = parse(leveldataoverride.replace(/\n/g, ""));
-            data.overrides[name] = value;
+            changeValue(updateOverride(leveldataoverride, name, value));
             onStateChange(name, value);
-            changeValue(format(data));
         } catch (error) {
             console.log(error)
             message.warning(t("level.warning.lua.error"));
@@ -157,8 +155,7 @@ const Item: React.FC<ItemProps> = ({
         <div>
             <Select
                 style={{width: '100%'}}
-                value={currentValue}
-                defaultValue={defaultValue}
+                value={currentValue ?? defaultValue}
                 onChange={handleChange}
                 className={selectClassName}
                 options={options}
@@ -206,37 +203,28 @@ const LevelViewEditor: React.FC<{
         {
             label: t("level.worldSettings"),
             children: <Group
-                leveldataoverride={leveldataoverride}
+                leveldataoverride={leveldataoverride ?? ''}
                 data={porklandSetting?.WORLDSETTINGS_GROUP}
-                url={"/api/dst-static/customization_porkland.webp"}
+                url={"/misc/customization_porkland.webp"}
                 leveldataoverrideObject={leveldataoverrideObject}
                 onStateChange={(name, newValue) => {
-                    setLeveldataoverrideObject(current => {
-                        current[name] = newValue;
-                        return {...current};
-                    });
+                    setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-                type={'porkland'}
             />,
             key: '1'
         },
         {
             label: t("level.worldGeneration"),
             children: <Group
-                leveldataoverride={leveldataoverride}
+                leveldataoverride={leveldataoverride ?? ''}
                 data={porklandSetting?.WORLDGEN_GROUP}
-                url={"/api/dst-static/customization_porkland.webp"}
+                url={"/misc/customization_porkland.webp"}
                 leveldataoverrideObject={leveldataoverrideObject}
                 onStateChange={(name, newValue) => {
-                    setLeveldataoverrideObject(current => {
-                        current[name] = newValue;
-                        return {...current};
-                    });
+                    setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-                type={'porkland'}
-                isWorldGen
             />,
             key: '2'
         }
@@ -246,36 +234,28 @@ const LevelViewEditor: React.FC<{
         {
             label: t("level.worldSettings"),
             children: <Group
-                leveldataoverride={leveldataoverride}
+                leveldataoverride={leveldataoverride ?? ''}
                 data={forestWorldSettingsGroup}
-                url={"/api/dst-static/worldsettings_customization.webp"}
+                url={"/misc/worldsettings_customization.webp"}
                 leveldataoverrideObject={leveldataoverrideObject}
                 onStateChange={(name, newValue) => {
-                    setLeveldataoverrideObject(current => {
-                        current[name] = newValue;
-                        return {...current};
-                    });
+                    setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-                type={'forest'}
             />,
             key: '1'
         },
         {
             label: t("level.worldGeneration"),
             children: <Group
-                leveldataoverride={leveldataoverride}
+                leveldataoverride={leveldataoverride ?? ''}
                 data={forestWorldGenGroup}
-                url={"/api/dst-static/worldgen_customization.webp"}
+                url={"/misc/worldgen_customization.webp"}
                 leveldataoverrideObject={leveldataoverrideObject}
                 onStateChange={(name, newValue) => {
-                    setLeveldataoverrideObject(current => {
-                        current[name] = newValue;
-                        return {...current};
-                    });
+                    setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-                type={'forest'}
             />,
             key: '2'
         }
@@ -285,36 +265,28 @@ const LevelViewEditor: React.FC<{
         {
             label: t("level.worldSettings"),
             children: <Group
-                leveldataoverride={leveldataoverride}
+                leveldataoverride={leveldataoverride ?? ''}
                 data={cavesWorldSettingsGroup}
-                url={"/api/dst-static/worldsettings_customization.webp"}
+                url={"/misc/worldsettings_customization.webp"}
                 leveldataoverrideObject={leveldataoverrideObject}
                 onStateChange={(name, newValue) => {
-                    setLeveldataoverrideObject(current => {
-                        current[name] = newValue;
-                        return {...current};
-                    });
+                    setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-                type={'caves'}
             />,
             key: 3,
         },
         {
             label: t("level.worldGeneration"),
             children: <Group
-                leveldataoverride={leveldataoverride}
+                leveldataoverride={leveldataoverride ?? ''}
                 data={cavesWorldGenGroup}
-                url={"/api/dst-static/worldgen_customization.webp"}
+                url={"/misc/worldgen_customization.webp"}
                 leveldataoverrideObject={leveldataoverrideObject}
                 onStateChange={(name, newValue) => {
-                    setLeveldataoverrideObject(current => {
-                        current[name] = newValue;
-                        return {...current};
-                    });
+                    setLeveldataoverrideObject(current => ({...current, [name]: newValue}));
                 }}
                 changeValue={changeValue}
-                type={'caves'}
             />,
             key: 4,
         },

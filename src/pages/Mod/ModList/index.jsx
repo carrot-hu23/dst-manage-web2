@@ -3,7 +3,7 @@ import _ from "lodash";
 import {Row, Col, Button, Space, Tooltip, message, Alert, Popconfirm, Spin, Select} from 'antd';
 import {useNavigate, useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
-import {format} from "lua-json";
+import {format, parse} from "lua-json";
 
 import {updateModinfosApi} from '../../../api/modApi.jsx';
 import ModItem from "./ModItem/index.jsx";
@@ -28,6 +28,10 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
     const [mod, setMod] = useState({})
     const modListRef = useRef(modList)
     const levelsRef = useRef(levels)
+    const removedMods = useRef(new Set())
+    useEffect(() => {
+        removedMods.current.clear()
+    }, [selectedLevelUuid])
     const [showModTips1Alert, setShowModTips1Alert] = useState(true)
 
     const changeMod = (mod) => {
@@ -46,65 +50,45 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
         return /^[0-9]+$/.test(str);
     }
 
-    function formatModOverride(targetModList = modList) {
+    function formatModOverride(targetModList = modList, otherWorld = '') {
         try {
-            const chooses = targetModList.filter(mod => mod.enable)
-            const modids = chooses.map(mod => mod.modid)
-            const object = _.pick(modConfigOptionsRef.current, modids)
-            const object1 = {}
-            // eslint-disable-next-line no-restricted-syntax
-            for (const id of modids) {
-                defaultConfigOptionsRef.current.get(id)
-                object1[id] = defaultConfigOptionsRef.current.get(id)
-            }
-            const workshopObject = _.merge({}, object, object1)
-            const workshopIdKeys = Object.keys(workshopObject)
             const workShops = {}
-            workshopIdKeys.forEach(workshopId => {
-                if (workshopObject[workshopId] === undefined) {
-                    workshopObject[workshopId] = {}
+            // 同步时保留仅存在于目标世界的禁用配置。
+            if (otherWorld) {
+                for (const [key, entry] of Object.entries(parse(otherWorld))) {
+                    if (entry?.enabled === false && !removedMods.current.has(key.replace(/^workshop-/, ''))) {
+                        workShops[key] = entry
+                    }
                 }
-                let workshop
-                if (isWorkshopId(workshopId)) {
-                    workshop = `workshop-${workshopId}`
-                } else {
-                    workshop = workshopId
-                }
-                const options = workshopObject[workshopId]
-                delete options.null
-                if (options !== undefined || options !== null) {
-                    Object.keys(options).map(k=>{
-                        if (options[k] === null || options[k] === undefined) {
-                            delete options[k]
-                        }
-                    })
-                }
+            }
+            for (const {modid, enable} of targetModList) {
+                if (enable === undefined) continue
+                const workshop = isWorkshopId(modid) ? `workshop-${modid}` : modid
+                const defaults = enable ? modConfigOptionsRef.current[modid] : {}
+                const options = {...defaults, ...defaultConfigOptionsRef.current.get(modid)}
                 workShops[workshop] = {
-                    configuration_options: options,
-                    enabled: true
+                    configuration_options: _.omitBy(options, (v, key) => key === 'null' || v == null),
+                    enabled: enable
                 }
-            })
-            console.log("结果",workShops)
-            return format(workShops, {
-                singleQuote: false
-            })
+            }
+            const result = format(workShops, {singleQuote: false})
+            parse(result)
+            return result
         } catch (error) {
-            console.log(error)
-            message.warning(t('mod.parse.error'), error.message)
-            return "return { error }"
+            console.error(error)
+            message.warning(t('mod.parse.error'))
+            return null
         }
     }
 
     function saveModConfig() {
-        const modoverrides = formatModOverride(modListRef.current)
-        if (modoverrides === "return { error }") {
-            message.warning(t('mod.parse.error'))
-            return Promise.resolve(false)
+        const newLevels = []
+        for (const item of levelsRef.current) {
+            const modoverrides = formatModOverride(modListRef.current,
+                item.uuid === selectedLevelUuid ? '' : item.modoverrides)
+            if (modoverrides === null) return Promise.resolve(false)
+            newLevels.push({...item, modoverrides})
         }
-        const newLevels = levelsRef.current.map(item => ({
-            ...item,
-            modoverrides,
-        }))
         console.log("save all levels modoverrides", newLevels)
         return updateLevelsApi({levels: newLevels})
             .then(resp => {
@@ -131,6 +115,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
             return
         }
         const modoverrides = formatModOverride()
+        if (modoverrides === null) return
         const newLevels = levels.map(item=>{
             if (item.uuid === selectedLevelUuid) {
                 return {...item, modoverrides}
@@ -173,10 +158,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
     const removeMod = (modId) => {
         const newModList = modList.filter(mod => mod.modid !== modId)
         const modoverrides = formatModOverride(newModList)
-        if (modoverrides === "return { error }") {
-            message.warning(t('mod.parse.error'))
-            return Promise.resolve(false)
-        }
+        if (modoverrides === null) return Promise.resolve(false)
         const newLevels = levelsRef.current.map(item => {
             if (item.uuid === selectedLevelUuid) {
                 return {...item, modoverrides}
@@ -186,6 +168,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
         return updateLevelsApi({levels: newLevels})
             .then(resp => {
                 if (resp.code === 200) {
+                    removedMods.current.add(modId)
                     defaultConfigOptionsRef.current.delete(modId)
                     delete modConfigOptionsRef.current[modId]
                     modListRef.current = newModList
@@ -336,7 +319,6 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                                             changeMod={changeMod}
                                             changeEnable={changeEnable}
                                             removeMod={removeMod}
-                                            modList={modList}
                                             setModList={setModList}
                                         />)}
                                 </div>}

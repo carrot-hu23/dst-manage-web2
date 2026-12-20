@@ -17,6 +17,7 @@ import {
     Dropdown, Avatar, Tag, Space, Skeleton
 } from 'antd';
 import {useEffect, useState} from 'react';
+import PageBoundary from '../components/PageBoundary';
 import defaultProps from './_defaultProps';
 import {Outlet, useLocation} from "react-router";
 import {useNavigate} from "react-router-dom";
@@ -235,18 +236,11 @@ export default () => {
                             breadcrumbRender={false}
                             title={false}
                         >
-                            {(location.pathname === firstPagePath
-                                || location.pathname === '/dashboard'
-                                || location.pathname === '/home/clusterIni') && (
-                                <Outlet/>
-                            )}
-                            {(location.pathname !== firstPagePath
-                                && location.pathname !== '/dashboard'
-                                && location.pathname !== '/home/clusterIni') && (
-                                <ProCard>
-                                    <Outlet/>
-                                </ProCard>
-                            )}
+                            <PageBoundary key={location.pathname}>
+                                {[firstPagePath, '/dashboard', '/home/clusterIni'].includes(location.pathname)
+                                    ? <Outlet/>
+                                    : <ProCard><Outlet/></ProCard>}
+                            </PageBoundary>
                         </PageContainer>
 
                         {/*

@@ -7,35 +7,23 @@ import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import {getModInfo} from "../../../../api/modApi.jsx";
 
-function subscribeMod(lang, t, modid, modList, setModList, setStartLoading) {
+async function subscribeMod(lang, t, cluster, modid, setModList, setStartLoading) {
     setStartLoading(true)
-    getModInfo(lang, "", modid).then(data => {
-        console.log(data.data);
-        if (data.code !== 200) {
-            message.warning(t('mod.subscribe.error'))
-        } else {
-            setStartLoading(false)
-            setModList(current => {
-                // return [...current, data.data]
-                const newModList = []
-                // eslint-disable-next-line no-restricted-syntax
-                for (const mod of current) {
-                    if (mod.modid !== modid) {
-                        newModList.push(mod)
-                    }
-                }
-                data.data.installed = true
-                data.data.enable = true
-                newModList.push(data.data)
-                console.log("newModList: ", newModList)
-                return newModList
-            })
-            message.success(`${t('mod.subscribe.ok')} ${modid}`)
+    try {
+        const resp = await getModInfo(lang, cluster, modid)
+        if (resp?.code !== 200 || !resp.data?.modid || resp.data.modid !== modid) {
+            message.warning(resp?.msg || t('mod.subscribe.error'))
+            return
         }
-    }).catch(error => {
-        console.log(error)
-    })
-
+        setModList(current => current.map(item => item.modid === modid
+            ? {...resp.data, installed: true, enable: item.enable}
+            : item))
+        message.success(`${t('mod.subscribe.ok')} ${modid}`)
+    } catch (error) {
+        message.warning(error.response?.data?.msg || t('mod.subscribe.error'))
+    } finally {
+        setStartLoading(false)
+    }
 }
 
 const ModItem = (props) => {
@@ -44,7 +32,7 @@ const ModItem = (props) => {
     const {i18n} = useTranslation();
     const lang = i18n.language
 
-    const {removeMod, modList, setModList} = props
+    const {removeMod, setModList} = props
     const [mod, setMod] = useState({})
     const {cluster} = useParams()
     const [startLoading, setStartLoading] = useState(false)
@@ -85,7 +73,7 @@ const ModItem = (props) => {
                             <div>
                                 {mod?.update && <Badge count={1}>
                                     <Switch checkedChildren={t('switch.open')} unCheckedChildren={t('switch.close')}
-                                            checked={mod?.enable}
+                                            checked={mod.enable ?? false}
                                             onClick={(checked, event) => event.stopPropagation()}
                                             onChange={() => {
                                                 props.changeEnable(mod?.modid)
@@ -94,7 +82,7 @@ const ModItem = (props) => {
                                 </Badge>}
                                 {!mod?.update &&
                                     <Switch checkedChildren={t('switch.open')} unCheckedChildren={t('switch.close')}
-                                            checked={mod?.enable}
+                                            checked={mod.enable ?? false}
                                             onChange={() => {
                                                 props.changeEnable(mod?.modid)
                                             }}
@@ -145,7 +133,7 @@ const ModItem = (props) => {
                                     okText="Yes"
                                     cancelText="No"
                                     onConfirm={() => {
-                                        subscribeMod(lang, t, mod?.modid, modList, setModList, setStartLoading)
+                                        subscribeMod(lang, t, cluster, mod.modid, setModList, setStartLoading)
                                     }}
                                 >
                                     <Button type="primary" onClick={(event) => {

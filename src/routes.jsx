@@ -1,39 +1,37 @@
+import {lazy} from 'react';
+import PageBoundary from './components/PageBoundary';
 import {Navigate, useRoutes} from 'react-router-dom';
 
-import Login from './pages/Login/index.tsx';
-
-import Backup from './pages/Backup/index.jsx';
-import Setting from './pages/System/index.jsx';
-import Github from './pages/Github/index.jsx';
-import Panel from './pages/Panel/index.jsx';
-import Begin from './pages/Begin/index.jsx';
-import Link from "./pages/WebLink/index.jsx";
-
-import Help from "./pages/Help/index.jsx";
-
-import Levels from "./pages/Levels/index.jsx";
-import DstServerList from "./pages/DstServerList/index.jsx";
-import Mod from "./pages/Mod/index.jsx";
-import PlayerLog from "./pages/PlayerLog/index.jsx";
-import Layout from "./layout/index";
-import Dashboard from "./pages/Dashboard/index.jsx";
-import Preinstall from "./pages/Tool/Preinstall/index.jsx";
-import Assembly from "./pages/Tool/Assembly/index.jsx";
-import ClusterIni from "./pages/Home/ClusterIni/index";
-import Page404 from "./pages/Page404/index";
-import DstMapData from "./pages/DstData/DstMapData";
-import Adminlist from "./pages/Home/Adminlist.tsx";
-import Whitelist from "./pages/Home/Whitelist.tsx";
-import Blacklist from "./pages/Home/Blacklist.tsx";
-import UserProfile from "./layout/UserProfile.jsx";
-import TooManyItemsPlus from "./pages/TooManyItemsPlus";
-import AddMod from "./pages/Mod/AddMod/index.jsx";
-import Level2 from "./pages/Level2/index";
-import ModViewer from "./pages/ModViewer/index";
-import FlPatch from "./pages/FlPatch";
+const Login = lazy(() => import('./pages/Login/index.tsx'));
+const Backup = lazy(() => import('./pages/Backup/index.jsx'));
+const Setting = lazy(() => import('./pages/System/index.jsx'));
+const Github = lazy(() => import('./pages/Github/index.jsx'));
+const Panel = lazy(() => import('./pages/Panel/index.jsx'));
+const Begin = lazy(() => import('./pages/Begin/index.jsx'));
+const Link = lazy(() => import('./pages/WebLink/index.jsx'));
+const Help = lazy(() => import('./pages/Help/index.jsx'));
+const DstServerList = lazy(() => import('./pages/DstServerList/index.jsx'));
+const Mod = lazy(() => import('./pages/Mod/index.jsx'));
+const PlayerLog = lazy(() => import('./pages/PlayerLog/index.jsx'));
+const Layout = lazy(() => import('./layout/index'));
+const Dashboard = lazy(() => import('./pages/Dashboard/index.jsx'));
+const Preinstall = lazy(() => import('./pages/Tool/Preinstall/index.jsx'));
+const Assembly = lazy(() => import('./pages/Tool/Assembly/index.jsx'));
+const ClusterIni = lazy(() => import('./pages/Home/ClusterIni/index'));
+const Page404 = lazy(() => import('./pages/Page404/index'));
+const DstMapData = lazy(() => import('./pages/DstData/DstMapData'));
+const Adminlist = lazy(() => import('./pages/Home/Adminlist.tsx'));
+const Whitelist = lazy(() => import('./pages/Home/Whitelist.tsx'));
+const Blacklist = lazy(() => import('./pages/Home/Blacklist.tsx'));
+const UserProfile = lazy(() => import('./layout/UserProfile.jsx'));
+const TooManyItemsPlus = lazy(() => import('./pages/TooManyItemsPlus'));
+const AddMod = lazy(() => import('./pages/Mod/AddMod/index.jsx'));
+const Level2 = lazy(() => import('./pages/Level2/index'));
+const ModViewer = lazy(() => import('./pages/ModViewer/index'));
+const FlPatch = lazy(() => import('./pages/FlPatch'));
 
 export default function Routes() {
-    return useRoutes([
+    const routes = useRoutes([
         {
             path: '/',
             element: <Layout/>,
@@ -89,4 +87,5 @@ export default function Routes() {
             element: <Navigate to="/404" replace/>,
         },
     ]);
+    return <PageBoundary>{routes}</PageBoundary>;
 }

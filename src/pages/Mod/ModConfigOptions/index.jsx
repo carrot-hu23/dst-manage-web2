@@ -64,27 +64,19 @@ export default ({mod, setModList, defaultConfigOptionsRef, modConfigOptionsRef})
         setSpinning(true)
         updateModApi(cluster, mod.modid, lang)
             .then(resp => {
-                if (resp.code === 200) {
-                    const newMod = resp.data
-                    newMod.installed = true
-                    setModList(current => {
-                        let index = 0;
-                        // eslint-disable-next-line no-plusplus
-                        for (let i = 0; i < current.length; i++) {
-                            if (current[i].modid === newMod.modid) {
-                                index = i
-                                if (current.enable) {
-                                    newMod.enable = true
-                                }
-                            }
-                        }
-                        current[index] = newMod
-                        return [...current]
-                    })
-                    setSpinning(false)
+                if (resp?.code === 200 && resp.data?.modid === mod.modid) {
+                    setModList(current => current.map(item =>
+                        item.modid === resp.data.modid
+                            ? {...resp.data, installed: true, enable: item.enable}
+                            : item
+                    ))
                     message.success(t('mod.update.ok'))
+                } else {
+                    message.warning(resp?.msg || t('mod.update.error'))
                 }
             })
+            .catch(() => message.error(t('mod.update.error')))
+            .finally(() => setSpinning(false))
     }
 
     async function handleSavePreference() {

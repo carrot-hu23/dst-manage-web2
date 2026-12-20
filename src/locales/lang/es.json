@@ -1,4 +1,5 @@
 {
+  "page.loadFailed": "No se pudo cargar la página. Actualiza para volver a intentarlo. Se perderán los cambios sin guardar.",
   "taskClock.browser": "Hora del navegador",
   "taskClock.server": "Hora del servidor",
   "taskClock.ahead": "El navegador adelanta unos {{seconds}} segundos respecto al servidor.",
@@ -793,6 +794,7 @@
   "panel.serverLog.notRunning": "No está en ejecución / Desconocido",
   "panel.serverLog.timeExplanation": "El [HH:MM:SS] al inicio de cada línea del registro es el tiempo relativo desde que se inició el proceso del shard de DST, no la hora del sistema; tiempo en ejecución del proceso: {{elapsed}}",
   "panel.serverLog": "Registro del servidor",
+  "panel.serverLog.openEditor": "Ver registros en Monaco",
   "panel.setTemperature25": "Establecer temperatura en 25",
   "panel.slot": "Ranura {{n}}",
   "panel.starting": "Iniciando…",

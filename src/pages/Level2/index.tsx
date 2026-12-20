@@ -131,6 +131,7 @@ const Leveldataoverride: React.FC<LevelItemProps> = (props) => {
             children: <LevelViewer leveldataoverride={leveldataoverride} dstWorldSetting={props.dstWorldSetting}
                                    porklandSetting={props.porklandSetting}
                                    changeValue={(value) => {
+                                       setLeveldataoverride(value)
                                        props.changeLevel(props.levelName, {leveldataoverride: value})
                                        editorRef?.current?.setValue(value)
                                    }}/>,
@@ -141,6 +142,7 @@ const Leveldataoverride: React.FC<LevelItemProps> = (props) => {
             label: t('level.edit'),
             children: <div>
                 <MonacoEditor2 ref={editorRef}
+                               value={leveldataoverride}
                                theme={theme === 'dark' ? 'vs-dark' : ''}
                                style={{
                                    "height": "calc(100vh - 340px)",
@@ -333,10 +335,6 @@ const defaultDstWorldSetting = {
     }
 }
 
-function base64ToUtf8(base64: string) {
-    return new TextDecoder().decode(Uint8Array.from(atob(base64), c => c.charCodeAt(0)));
-}
-
 const Level2 = () => {
     const {cluster} = useParams<{ cluster?: string }>();
 
@@ -450,11 +448,11 @@ const Level2 = () => {
 
         async function fetchData() {
             try {
-                const response = await axios.get('/api/dst-static/dst_world_setting.json');
-                const response2 = await axios.get('api/dst-static/porkland_setting.json');
-
-                const dstWorldSetting = JSON.parse(base64ToUtf8(response.data));
-                const porklandSetting = JSON.parse(base64ToUtf8(response2.data));
+                // 设置项和图集坐标须来自同一版游戏，随面板一起发布。
+                const [{data: dstWorldSetting}, {data: porklandSetting}] = await Promise.all([
+                    axios.get('/misc/dst_world_setting.json'),
+                    axios.get('/misc/porkland_setting.json'),
+                ]);
                 setDstWorldSetting(dstWorldSetting);
                 setPorklandSetting(porklandSetting);
 
@@ -687,6 +685,7 @@ const Level2 = () => {
                             children: (
                                 <LevelItem
                                     dstWorldSetting={dstWorldSetting}
+                                    porklandSetting={porklandSetting}
                                     levelName={level.levelName || ''}
                                     level={level}
                                     changeLevel={changeLevel}

@@ -1,7 +1,7 @@
 {
   "name": "dst-manage-web2",
   "private": true,
-  "version": "1.6.4-fl",
+  "version": "1.6.5",
   "type": "module",
   "scripts": {
     "dev": "vite",

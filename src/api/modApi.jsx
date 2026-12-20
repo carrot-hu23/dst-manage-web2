@@ -98,8 +98,9 @@ async function addModInfoFileApi(cluster,data) {
 }
 
 async function getUgcModAcfApi(cluster, levelName) {
-    const url = `/api/mod/ugc/acf?levelName=${levelName}`
+    const url = '/api/mod/ugc/acf'
     const response = await http.get(url,{
+        params: {levelName},
         headers: {
             'Cluster': cluster,
         }
@@ -108,8 +109,9 @@ async function getUgcModAcfApi(cluster, levelName) {
 }
 
 async function deleteUgcModAcfFileApi(cluster, levelName, workshopId) {
-    const url = `/api/mod/ugc?levelName=${levelName}&workshopId=${workshopId}`
+    const url = '/api/mod/ugc'
     const response = await http.delete(url,{
+        params: {levelName, workshopId},
         headers: {
             'Cluster': cluster,
         }

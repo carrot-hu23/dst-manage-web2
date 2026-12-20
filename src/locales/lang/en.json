@@ -1,4 +1,5 @@
 {
+  "page.loadFailed": "This page could not be loaded. Refresh to try again. Unsaved changes will be lost.",
   "taskClock.browser": "Browser time",
   "taskClock.server": "Server time",
   "taskClock.ahead": "The browser clock is about {{seconds}} seconds ahead of the server.",
@@ -793,6 +794,7 @@
   "panel.serverLog.notRunning": "Not running / Unknown",
   "panel.serverLog.timeExplanation": "The [HH:MM:SS] at the start of each log line is the relative time since the DST shard process started, not system time; process elapsed time: {{elapsed}}",
   "panel.serverLog": "Server Log",
+  "panel.serverLog.openEditor": "View logs in Monaco",
   "panel.setTemperature25": "Set Temperature to 25",
   "panel.slot": "Slot {{n}}",
   "panel.starting": "Starting…",

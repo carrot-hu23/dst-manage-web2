@@ -1,16 +1,13 @@
 import {Button, Input, message, Popconfirm, Select, Space, Spin, Typography} from "antd";
 import {DownloadOutlined} from '@ant-design/icons';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import React, {useEffect, useMemo, useState} from "react";
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 
-import {MonacoEditor} from "../../NewEditor/index.jsx";
+import LogView from "./LogView.jsx";
 import {sendCommandApi} from "../../../api/level.jsx";
-import {useTheme} from "../../../hooks/useTheme";
-import style from "../../DstServerList/index.module.css";
 import {useLevelsStore} from "../../../store/useLevelsStore.tsx";
 import {ProCard} from "@ant-design/pro-components";
-import {useLogStream} from "../../../hooks/useLogStream";
 
 const ConfirmButton = ({title, description, onConfirm, children, ...buttonProps}) => {
     const {t} = useTranslation()
@@ -49,7 +46,6 @@ const RollbackButtons = ({onRollback, t}) => {
 
 export default () => {
     const {t} = useTranslation()
-    const {theme} = useTheme();
     const {cluster} = useParams()
     const [spinLoading, setSpinLoading] = useState(false)
 
@@ -61,7 +57,6 @@ export default () => {
         return (levels.find(level => level.status)?.key) || levels[0].key
     }, [levels, notHasLevels])
     const [currentLevelName, setCurrentLevelName] = useState(defaultLevelName)
-    const editorRef = useRef()
     const currentLevel = useMemo(() => levels.find(level => level.key === currentLevelName), [levels, currentLevelName])
     const processElapsed = currentLevel?.Ps?.elapsed || currentLevel?.ps?.elapsed
 
@@ -95,28 +90,6 @@ export default () => {
             })
     }
 
-    // 使用 useLogStream 处理实时日志流
-    useLogStream({
-        clusterName: cluster || 'Cluster_1',
-        levelName: currentLevelName,
-        onLog: (line) => {
-            const currentLogs = editorRef?.current?.current?.getValue() || ""
-            editorRef?.current?.current?.setValue(currentLogs + `${line}\n`)
-            editorRef?.current?.current?.revealLine(editorRef?.current?.current?.getModel()?.getLineCount())
-        },
-        onError: (err) => {
-            console.error('Log stream error:', err)
-        },
-        onOpen: () => {
-            console.log('Log stream connected')
-        }
-    })
-
-    const handleChange = (value) => {
-        setCurrentLevelName(value)
-        editorRef?.current?.current?.setValue("")
-    }
-
     return <>
         <Spin spinning={spinLoading}>
             <ProCard
@@ -126,8 +99,8 @@ export default () => {
                         style={{
                             width: 120,
                         }}
-                        onChange={handleChange}
-                        defaultValue={notHasLevels ? "" : levels[0].levelName}
+                        onChange={setCurrentLevelName}
+                        value={currentLevelName}
                         options={levels.map(level => {
                             return {
                                 value: level.key,
@@ -149,19 +122,8 @@ export default () => {
                 <Typography.Text type="secondary" style={{display: 'block', marginBottom: 12}}>
                     {t('panel.serverLog.timeExplanation', {elapsed: processElapsed || t('panel.serverLog.notRunning')})}
                 </Typography.Text>
-                <MonacoEditor
-                    className={style.icon}
-                    ref={editorRef}
-                    style={{
-                        "height": "304px",
-                        "width": "100%",
-                    }}
-                    options={{
-                        readOnly: true,
-                        language: 'java',
-                        theme: theme === 'dark' ? 'vs-dark' : ''
-                    }}
-                />
+                {currentLevelName && <LogView key={JSON.stringify([cluster, currentLevelName])}
+                    clusterName={cluster || 'Cluster_1'} levelName={currentLevelName}/>}
                 <br/>
                 <Space.Compact
                     style={{

@@ -1,15 +1,16 @@
-import React, {useEffect, useState} from "react";
+import React, {lazy, useEffect, useState} from "react";
+import PageBoundary from "../../components/PageBoundary";
 import {useTranslation} from "react-i18next";
 import {Skeleton, Tabs} from 'antd';
 import {useLevelsStore} from "../../store/useLevelsStore.tsx";
 import {getLevelStatusApi} from "../../api/level.jsx";
 import GameOperator from "./GameOperator/index.jsx";
-import RemoteControl from "./RemoteControl/index.jsx";
-import TooManyItemsPlus from "../TooManyItemsPlus/index";
-import OtherIOrder from "../TooManyItemsPlus/OtherIOrder";
 import {useParams} from "react-router-dom";
-import RenderCustomCommands from "../CustomCommands/RenderCustomCommands.tsx";
-import CustomCommands from "../CustomCommands/index.tsx";
+
+const RemoteControl = lazy(() => import("./RemoteControl/index.jsx"));
+const TooManyItemsPlus = lazy(() => import("../TooManyItemsPlus/index"));
+const RenderCustomCommands = lazy(() => import("../CustomCommands/RenderCustomCommands.tsx"));
+const CustomCommands = lazy(() => import("../CustomCommands/index.tsx"));
 
 const Panel = () => {
 
@@ -53,22 +54,22 @@ const Panel = () => {
         {
             key: '2',
             label: t('panel.remote'),
-            children: <RemoteControl/>,
+            children: <PageBoundary><RemoteControl/></PageBoundary>,
         },
         {
             key: '3',
             label: 'TooManyItemsPlus',
-            children: <TooManyItemsPlus />,
+            children: <PageBoundary><TooManyItemsPlus/></PageBoundary>,
         },
         {
             key: '5',
             label: t('panel.customCommands'),
-            children: <RenderCustomCommands />,
+            children: <PageBoundary><RenderCustomCommands/></PageBoundary>,
         },
         {
             key: '6',
             label: t('panel.customCommandsEdit'),
-            children: <CustomCommands />,
+            children: <PageBoundary><CustomCommands/></PageBoundary>,
         },
     ];
 

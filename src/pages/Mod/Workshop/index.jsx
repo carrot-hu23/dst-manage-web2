@@ -161,27 +161,24 @@ export default ({addModList}) => {
         setLoading(true)
         // message.info(`正在订阅 ${modName}`)
         getModInfo(lang, cluster, modId).then(data => {
-            data.data.installed = true
+            if (data?.code !== 200 || !data.data?.modid || data.data.modid !== String(modId)) {
+                message.warning(data?.msg || t('mod.subscribe.error'))
+                return
+            }
             addModList(current => {
-                const newData = []
-                current.forEach(item=>{
-                    if (item.modid !== data.data.modid) {
-                        newData.push(item)
-                    }
-                })
-                newData.push(data.data)
-                return [... newData]
+                const existing = current.find(item => item.modid === data.data.modid)
+                const subscribed = {...data.data, installed: true, enable: existing?.enable}
+                return existing
+                    ? current.map(item => item === existing ? subscribed : item)
+                    : [...current, subscribed]
             })
 
-            // Dismiss manually and asynchronously
-            setTimeout(messageApi.destroy, 1);
             message.success(`${t('mod.subscribe.ok')} ${modName}`)
-            setLoading(false)
         }).catch(error => {
-            setTimeout(messageApi.destroy, 1);
-            message.warning(`${t('mod.subscribe.error')} ${modName}`)
+            message.warning(error.response?.data?.msg || t('mod.subscribe.error'))
+        }).finally(() => {
+            messageApi.destroy()
             setLoading(false)
-            console.log(error)
         })
     }
 

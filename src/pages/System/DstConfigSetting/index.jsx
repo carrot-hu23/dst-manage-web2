@@ -15,9 +15,11 @@ import {
 } from 'antd';
 import {useTranslation} from "react-i18next";
 import i18next from "../../../locales/i18n.tsx";
+import PageBoundary from "../../../components/PageBoundary";
 
 import {readDstConfigSync, writeDstConfigSync} from "../../../api/dstConfigApi.jsx";
-import MarkdownRender from "../../Help/MarkdownRender.jsx";
+
+const MarkdownRender = React.lazy(() => import("../../Help/MarkdownRender.jsx"));
 
 const onFinishFailed = (errorInfo) => {
     message.error(i18next.t('setting.dstConfig.save.error'))
@@ -132,7 +134,9 @@ export default () => {
             </Drawer>
 
             <Drawer title={t('setting.dstConfig.dedicatedServerGuide.title')} placement="right" width={720} onClose={() => setGuideOpen(false)} open={guideOpen}>
-                <MarkdownRender url={'misc/dst-dedicated-server-guide.es.md'} />
+                <PageBoundary>
+                    <MarkdownRender url="misc/dst-dedicated-server-guide.es.md"/>
+                </PageBoundary>
             </Drawer>
 
                 <Alert style={{marginBottom: '12px'}}

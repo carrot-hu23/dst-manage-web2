@@ -16,58 +16,75 @@ export default () => {
 
 
     const [acfworkshops, setAcfworkshops] = useState([])
-    const [levels, setLevels] = useState(["Master"])
-    const notHasLevels = levels === undefined || levels === null || levels.length === 0
-    const [levelName, setLevelName] = useState(notHasLevels?"":levels[0])
-
+    const [levels, setLevels] = useState([])
+    const [levelName, setLevelName] = useState('')
     const [spin, setSpin] = useState(false)
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
 
-    async function init() {
-        setLoading(true)
-        const levelStatusResp = await  getLevelStatusApi()
-        if (levelStatusResp.code === 200) {
-            const levels = levelStatusResp.data
-            const items = []
-            levels.forEach(level=>{
-                const item = {
-                    key: level.uuid,
-                    uuid: level.uuid,
-                    levelName: level.levelName,
-                }
-                items.push(item)
-            })
-            setLevels(items)
-        }
-        const UgcModAcfResp = await getUgcModAcfApi(cluster, levelName)
-        if (UgcModAcfResp.code === 200) {
-            setAcfworkshops(UgcModAcfResp.data)
-        } else {
-            message.error(t('mod.fetch.error'))
-        }
-        setLoading(false)
-    }
-
-    function queryAcf() {
+    async function queryAcf(uuid) {
         setSpin(true)
-        getUgcModAcfApi(cluster, levelName)
-            .then(resp=>{
-                if (resp.code === 200) {
-                    setAcfworkshops(resp.data)
-                } else {
-                    message.error(t('mod.fetch.error'))
-                }
-                setSpin(false)
-            })
+        setAcfworkshops([])
+        try {
+            const resp = await getUgcModAcfApi(cluster, uuid)
+            if (resp.code === 200) {
+                setAcfworkshops(resp.data ?? [])
+            } else {
+                message.error(resp.msg || t('mod.fetch.error'))
+            }
+        } catch {
+            message.error(t('mod.fetch.error'))
+        } finally {
+            setSpin(false)
+        }
     }
 
-    useEffect( () => {
+    useEffect(() => {
+        let active = true
+        async function init() {
+            try {
+                const resp = await getLevelStatusApi(cluster)
+                if (!active) return
+                if (resp.code !== 200) {
+                    message.error(resp.msg || t('level.fetch.error'))
+                    return
+                }
+                const worlds = (resp.data ?? []).filter(level => level.uuid)
+                setLevels(worlds)
+                const initial = worlds.find(level => level.isMaster) ?? worlds[0]
+                if (initial) {
+                    setLevelName(initial.uuid)
+                    await queryAcf(initial.uuid)
+                }
+            } catch {
+                if (active) message.error(t('level.fetch.error'))
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
         init()
-    }, [])
+        return () => { active = false }
+    }, [cluster])
 
-    const handleChange = (value) => {
-        console.log(value)
-        setLevelName(value)
+    function handleChange(uuid) {
+        setLevelName(uuid)
+        queryAcf(uuid)
+    }
+
+    async function removeMod(workshopId) {
+        setSpin(true)
+        try {
+            const resp = await deleteUgcModAcfFileApi(cluster, levelName, workshopId)
+            if (resp.code === 200) {
+                setAcfworkshops(rows => rows.filter(row => row.workshopId !== workshopId))
+                message.success(t('mod.ugc.delete.success'))
+            } else {
+                message.warning(resp.msg || t('mod.delete.error'))
+            }
+        } catch (error) {
+            message.error(error.response?.data?.msg || t('mod.delete.error'))
+        } finally {
+            setSpin(false)
+        }
     }
 
     const columns = [
@@ -139,17 +156,7 @@ export default () => {
                     <Popconfirm
                         title={t('mod.ugc.delete.title')}
                         description={t('mod.ugc.delete.desc')}
-                        onConfirm={()=>{
-                            deleteUgcModAcfFileApi(cluster, levelName, record.workshopId)
-                                .then(resp=>{
-                                    if (resp.code === 200) {
-                                        message.success(t('mod.ugc.delete.success'))
-                                    } else {
-                                        message.warning(t('mod.delete.error'))
-                                    }
-                                })
-                        }}
-                        onCancel={()=>{}}
+                        onConfirm={() => removeMod(record.workshopId)}
                         okText={t('panel.y')}
                         cancelText={t('panel.n')}
                     >
@@ -164,11 +171,11 @@ export default () => {
         <>
             <Skeleton loading={loading}>
 
-                {notHasLevels && (
+                {levels.length === 0 && (
                     <span>{t('mod.ugc.no.levels')}</span>
                 ) }
 
-                {!notHasLevels && (
+                {levels.length > 0 && (
                     <Spin spinning={spin}>
                         <Skeleton loading={loading} active>
                             <Alert style={{
@@ -182,16 +189,17 @@ export default () => {
                                         width: 120,
                                     }}
                                     onChange={handleChange}
-                                    defaultValue={notHasLevels?"":levels[0].levelName}
+                                    value={levelName}
+                                    disabled={spin}
                                     options={levels.map(level=>({
-                                            value: level.key,
-                                            label: level.levelName,
+                                            value: level.uuid,
+                                            label: level.levelName || level.uuid,
                                         }))}
                                 />
-                                <Button type={'primary'} onClick={() => queryAcf()}>{t('panel.query')}</Button>
+                                <Button type={'primary'} disabled={spin} onClick={() => queryAcf(levelName)}>{t('panel.query')}</Button>
                             </Space>
                             <br/><br/>
-                            <Table scroll={{x: 500}} columns={columns} dataSource={acfworkshops} />
+                            <Table key={levelName} rowKey="workshopId" scroll={{x: 500}} columns={columns} dataSource={acfworkshops} />
                         </Skeleton>
                     </Spin>
                 )}

@@ -1,4 +1,5 @@
 {
+  "page.loadFailed": "ページを読み込めませんでした。再読み込みすると、保存していない変更は失われます。",
   "taskClock.browser": "ブラウザー時刻",
   "taskClock.server": "サーバー時刻",
   "taskClock.ahead": "ブラウザーの時計がサーバーより約 {{seconds}} 秒進んでいます。",
@@ -793,6 +794,7 @@
   "panel.serverLog.notRunning": "未実行/不明",
   "panel.serverLog.timeExplanation": "ログ行頭の [HH:MM:SS] は DST シャードプロセス起動後のログ相対時間であり、システム時刻ではありません；プロセス実行時間：{{elapsed}}",
   "panel.serverLog": "サーバーログ",
+  "panel.serverLog.openEditor": "Monaco でログを表示",
   "panel.setTemperature25": "気温を25に設定",
   "panel.slot": "スロット{{n}}",
   "panel.starting": "起動中…",
