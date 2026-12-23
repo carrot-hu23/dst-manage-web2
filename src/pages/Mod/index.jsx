@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
-import {message, Skeleton, Tabs} from "antd";
+import {Alert, message, Skeleton, Tabs} from "antd";
 import {parse} from "lua-json";
 
 import {getMyModInfoList} from "../../api/modApi.jsx";
@@ -9,7 +9,7 @@ import ModList from "./ModList/index.jsx";
 
 import Workshop from "./Workshop/index.jsx";
 import UgcAcf from "./UgcAcf/index.jsx";
-import {useLevelsStore} from "../../store/useLevelsStore";
+import {getLevelListApi} from "../../api/levelApi";
 import {useModPreferences} from "../../hooks/useModPreferences";
 
 
@@ -41,27 +41,50 @@ export default () => {
     const {getAllPreferences, applyPreference} = useModPreferences()
     const preferencesRef = useRef({})
 
+    // Keep complete files local. A delayed panel status response must never become a save payload.
+    const [levels, setLevels] = useState([])
+    const [archiveGeneration, setArchiveGeneration] = useState(0)
+
     useEffect(() => {
+        let active = true
         const fetchData = async () => {
             setLoading(true)
-            const [modInfoListResp, loadedLevels, preferences] = await Promise.all([
-                getMyModInfoList(cluster), reFlushLevels(cluster), getAllPreferences()
+            setLevels([])
+            setArchiveGeneration(0)
+            setSelectedLevelUuid('')
+            setmodList([])
+            subscriptions.current = new Map()
+            modConfigOptionsRef.current = {}
+            const [modInfoListResp, snapshot, preferences] = await Promise.all([
+                getMyModInfoList(cluster), getLevelListApi(cluster), getAllPreferences()
             ])
+            if (!active) return
+            if (snapshot.code !== 200 || !snapshot.archiveGeneration || !Array.isArray(snapshot.data)) {
+                message.warning(snapshot.msg || t('level.fetch.error'))
+                return
+            }
+            const loadedLevels = snapshot.data
             if (modInfoListResp.code !== 200) {
                 message.warning(t('mod.fetch.error'))
                 return
             }
+            setLevels(loadedLevels)
+            setArchiveGeneration(snapshot.archiveGeneration)
             subscriptions.current = new Map((modInfoListResp.data ?? []).map(mod => [mod.modid, mod]))
             const defaultLevel = findDefaultLevel(loadedLevels)
             preferencesRef.current = preferences
             initModConfigList(defaultLevel)
         }
-        fetchData().catch(() => message.warning(t('mod.fetch.error'))).finally(() => setLoading(false))
-
-    }, [])
-
-    const levels = useLevelsStore((state) => state.levels)
-    const reFlushLevels = useLevelsStore((state) => state.reFlushLevels)
+        fetchData().catch(() => {
+            if (active) message.warning(t('mod.fetch.error'))
+        }).finally(() => {
+            if (active) setLoading(false)
+        })
+        return () => {
+            active = false
+            defaultConfigOptionsRef.current = new Map()
+        }
+    }, [cluster])
 
     function findDefaultLevel(levelList) {
         if (!Array.isArray(levelList) || levelList.length === 0) {
@@ -156,12 +179,13 @@ export default () => {
         {
             key: '1',
             label: t('mod.Setting'),
-            children: (selectedLevelUuid || !levels?.length) && <ModList modList={sortedModList} setModList={setmodList}
+            children: archiveGeneration ? <ModList modList={sortedModList} setModList={setmodList}
                                defaultConfigOptionsRef={defaultConfigOptionsRef}
                                modConfigOptionsRef={modConfigOptionsRef}
+                               levels={levels} archiveGeneration={archiveGeneration} onLevelsSaved={setLevels}
                                changeLevel={changeLevel}
                                selectedLevelUuid={selectedLevelUuid}
-            />,
+            /> : <Alert type="error" message={t('level.fetch.error')}/>,
         },
         {
             key: '2',

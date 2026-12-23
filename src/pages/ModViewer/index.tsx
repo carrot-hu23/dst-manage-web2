@@ -1,7 +1,7 @@
 import {Button, Card, Col, Divider, Drawer, Form, Image, Row, Select, Switch} from "antd";
 import React, {RefObject, useEffect, useState} from "react";
 import {useTranslation} from "react-i18next";
-import {getMyModInfoList} from "../../api/modApi.ts";
+import {getMyModInfoList} from "../../api/modViewerApi.ts";
 import {parse} from "lua-json";
 import {useParams} from "react-router-dom";
 

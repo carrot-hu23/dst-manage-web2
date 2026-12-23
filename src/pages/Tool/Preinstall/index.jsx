@@ -1,4 +1,4 @@
-import {Col, Row, Avatar, Alert, Button, Form, Space, message, Spin, Skeleton} from "antd";
+import {Col, Row, Avatar, Alert, Button, Form, Space, Popconfirm, message, Spin, Skeleton} from "antd";
 import {
     CheckCard,
 } from '@ant-design/pro-components';
@@ -6,45 +6,45 @@ import {useEffect, useState} from "react";
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 
-import {usePreinstallApi} from "../../../api/preinstallApi.jsx";
+import {applyTemplateApi, installedTemplatesApi} from "../../../api/preinstallApi.jsx";
 
 export default ({reload}) => {
     const {t} = useTranslation()
     const {cluster} = useParams()
 
     const [form] = Form.useForm();
-    const [name, setName] = useState("default")
+    const [name, setName] = useState("")
     const [spin, setSpin] = useState(false);
     const [loading, setLoading] = useState(false);
     const [preinstalls, setPreinstalls] = useState([]);
 
     useEffect(() => {
         setLoading(true)
-        fetch('/misc/preinstall.json')
-            .then(response => response.json())
-            .then(data => {
-                setPreinstalls(data)
-                setLoading(false)
-            }).catch(error => {
-            console.error('无法加载配置文件', error)
-        })
+        Promise.all([
+            fetch('/misc/preinstall.json').then(response => response.json()),
+            installedTemplatesApi()
+        ]).then(([catalog, resp]) => {
+            if (resp.code !== 200) throw new Error(resp.msg)
+            const available = catalog.filter(item => resp.data.includes(item.value))
+            setPreinstalls(available)
+            setName(available[0]?.value || "")
+        }).catch(error => message.error(error.message || t('customCommands.load.error')))
+            .finally(() => setLoading(false))
     }, [])
 
-    function save() {
+    async function save() {
+        if (!name || spin) return
         setSpin(true)
-        // eslint-disable-next-line react-hooks/rules-of-hooks
-        usePreinstallApi(cluster, name)
-            .then(resp => {
-                if (resp.code === 200) {
-                    message.success(t('tool.preinstall.setSuccess'))
-                    if (reload) {
-                        reload()
-                    }
-                } else {
-                    message.error(`${t('tool.preinstall.setError')} ${resp.msg}`)
-                }
-                setSpin(false)
-            })
+        try {
+            const resp = await applyTemplateApi(cluster, name)
+            if (resp.code !== 200) throw new Error(resp.msg)
+            message.success(t('tool.preinstall.setSuccess'))
+            reload?.()
+        } catch (error) {
+            message.error(error.response?.data?.msg || error.message || t('tool.preinstall.setError'))
+        } finally {
+            setSpin(false)
+        }
     }
 
     return (
@@ -52,14 +52,13 @@ export default ({reload}) => {
             <Skeleton loading={loading}>
                 <Spin spinning={spin} tip={t('tool.preinstall.replacing')}>
                     <Form form={form} layout="vertical">
-                        <Form.Item name="template" label={t('tool.preinstall.worldTemplate')}>
+                        <Form.Item label={t('tool.preinstall.worldTemplate')}>
                             <CheckCard.Group
                                 style={{width: '100%'}}
                                 onChange={(value) => {
-                                    console.log('value', value);
                                     setName(value)
                                 }}
-                                defaultValue="default"
+                                value={name}
                             >
                                 <Row gutter={[16,16]}>
                                     {preinstalls.map((item, index) => (
@@ -98,7 +97,10 @@ export default ({reload}) => {
                            type="info" showIcon/>
                     <br/><br/>
                     <Space size={8} wrap>
-                        <Button type="primary" onClick={() => save()}>{t('cluster.save')}</Button>
+                        <Popconfirm title={t('tool.preinstall.worldTemplate')} description={t('tool.preinstall.riskWarning')}
+                                    onConfirm={save} okButtonProps={{danger: true}} disabled={!name || spin}>
+                            <Button type="primary" disabled={!name || spin}>{t('cluster.save')}</Button>
+                        </Popconfirm>
                     </Space>
                 </Spin>
             </Skeleton>

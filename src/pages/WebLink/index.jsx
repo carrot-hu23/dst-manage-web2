@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 
-import {Tabs} from "antd";
+import {Tabs, Empty, message} from "antd";
 
 import EmbeddedPage from "../System/EmbeddedPage.jsx";
 import {getWebLinkListApi} from "../../api/WebLinkApi.jsx";
@@ -11,13 +11,14 @@ export default () => {
     useEffect(() => {
         getWebLinkListApi("")
             .then(resp => {
-                setLinks(resp.data || [])
+                if (resp.code !== 200) throw new Error(resp.msg)
+                setLinks((resp.data || []).filter(link => /^https?:\/\//i.test(link.url)))
             }).catch(erorr => {
-            console.log(erorr)
+            message.error(erorr.message)
         })
     }, [])
     const items = links.map(link => ({
-        key: link.url,
+        key: String(link.ID),
         label: link.title,
         children: <div style={{
             width: '100%',
@@ -31,6 +32,6 @@ export default () => {
     }))
 
     return <>
-        <Tabs defaultActiveKey="1" items={items}/>
+        {items.length ? <Tabs items={items}/> : <Empty/>}
     </>
 }

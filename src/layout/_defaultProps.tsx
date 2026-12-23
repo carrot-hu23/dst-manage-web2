@@ -102,6 +102,11 @@ export default {
                 icon: <CompassOutlined />,
             },
             {
+                path: '/link',
+                name: 'menu.link',
+                icon: <GlobalOutlined />,
+            },
+            {
                 path: '/help',
                 name: 'menu.help',
                 icon: <SmileFilled />,

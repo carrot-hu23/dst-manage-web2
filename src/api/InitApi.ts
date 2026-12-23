@@ -26,12 +26,4 @@ async function isFirstApi(): Promise<ApiResponse> {
     return response.data
 }
 
-async function getNews(): Promise<ApiResponse> {
-    const url = "/steam/dst/news"
-    const response = await http.get<ApiResponse>(url)
-    return response.data
-}
-
-export {
-    initApi, isFirstApi, getNews
-}
+export { initApi, isFirstApi }

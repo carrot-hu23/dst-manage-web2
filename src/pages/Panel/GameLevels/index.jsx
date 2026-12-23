@@ -48,6 +48,7 @@ export default () => {
             const item = {
                 key: level.uuid,
                 uuid: level.uuid,
+                archiveGeneration: level.archiveGeneration,
                 levelName: level.levelName,
                 location: '未知',
                 ps: level.ps,
@@ -107,6 +108,23 @@ export default () => {
             }
             return next
         })
+    }
+
+    const clearWorld = async (uuid, archiveGeneration) => {
+        setLevelPending(uuid, 'clearing')
+        try {
+            const resp = await cleanLevelApi(cluster, uuid, archiveGeneration)
+            if (resp.code !== 200) {
+                message.error(resp.msg || t('panel.clear.error'))
+                return
+            }
+            message.success(t('panel.clear.success'))
+            await refreshLevelStatus()
+        } catch (error) {
+            message.error(error.response?.data?.msg || t('panel.clear.error'))
+        } finally {
+            setLevelPending(uuid, null)
+        }
     }
 
     const waitForLevelStatus = async (uuid, expectedStatus, attempts = 12) => {
@@ -191,31 +209,14 @@ export default () => {
             render: (_, record) => (
                 <Space size="middle" wrap>
                     <Popconfirm
+                        key={record.archiveGeneration}
                         title={t('panel.clearLevel.confirm.title', {levelName: record.levelName})}
                         description={t('panel.clearLevel.confirm.desc')}
-                        onConfirm={() => {
-                            const levels = []
-                            levels.push(record.uuid)
-                            cleanLevelApi(cluster, levels)
-                                .then(resp => {
-                                    if (resp.code === 200) {
-                                        message.success(t('panel.clear.success'))
-                                    } else {
-                                        message.error(t('panel.clear.error'))
-                                    }
-                                })
-                                .catch(error => {
-                                    console.log(error)
-                                    message.error(t('panel.clear.error'))
-                                })
-                        }}
-                        onCancel={() => {
-
-                        }}
+                        onConfirm={() => clearWorld(record.uuid, record.archiveGeneration)}
                         okText={t('panel.y')}
                         cancelText={t('panel.n')}
                     >
-                        <Button icon={<ClearOutlined/>} danger size={'small'}>{t('panel.clear')}</Button>
+                        <Button disabled={record.status || Boolean(pendingActions[record.uuid])} icon={<ClearOutlined/>} danger size={'small'}>{t('panel.clear')}</Button>
                     </Popconfirm>
 
                     <Switch checked={pendingActions[record.uuid] === 'starting' ? true : pendingActions[record.uuid] === 'stopping' ? false : record.status}
@@ -409,31 +410,14 @@ export default () => {
                                         <div>
                                             <Space size="middle" wrap>
                                                 <Popconfirm
+                                                    key={record.archiveGeneration}
                                                     title={t('panel.clearLevel.confirm.title', {levelName: record.levelName})}
                                                     description={t('panel.clearLevel.confirm.desc')}
-                                                    onConfirm={() => {
-                                                        const levels = []
-                                                        levels.push(record.uuid)
-                                                        cleanLevelApi(cluster, levels)
-                                                            .then(resp => {
-                                                                if (resp.code === 200) {
-                                                                    message.success(t('panel.clear.success'))
-                                                                } else {
-                                                                    message.error(t('panel.clear.error'))
-                                                                }
-                                                            })
-                                                            .catch(error => {
-                                                                console.log(error)
-                                                                message.error(t('panel.clear.error'))
-                                                            })
-                                                    }}
-                                                    onCancel={() => {
-
-                                                    }}
+                                                    onConfirm={() => clearWorld(record.uuid, record.archiveGeneration)}
                                                     okText={t('panel.y')}
                                                     cancelText={t('panel.n')}
                                                 >
-                                                    <Button icon={<ClearOutlined/>} danger
+                                                    <Button disabled={record.status || Boolean(pendingActions[record.uuid])} icon={<ClearOutlined/>} danger
                                                             type={'text'}>{t('panel.clear')}</Button>
                                                 </Popconfirm>
 

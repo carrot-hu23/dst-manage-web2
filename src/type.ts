@@ -122,7 +122,7 @@ export interface CreateLevelData {
   server_ini?: LevelServerIni;
 }
 
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   code: number;
   msg?: string;
   data?: T;
@@ -139,6 +139,8 @@ export interface ClusterIniFormValues {
   cluster_token: string;
   pvp?: boolean;
   vote_enabled?: boolean;
+  vote_kick_enabled?: boolean;
+  cluster_intention?: string;
   pause_when_nobody?: boolean;
   console_enabled?: boolean;
   whitelist_slots?: number;
@@ -161,7 +163,8 @@ export interface ClusterIniResponse {
   code: number;
   msg?: string;
   data: {
-    cluster: ClusterIniFormValues;
+    archiveGeneration: number;
+    cluster: Omit<ClusterIniFormValues, 'cluster_token' | 'customization_mode'>;
     token: string;
   };
 }
@@ -169,6 +172,7 @@ export interface ClusterIniResponse {
 export type PlayerListResponse = string[];
 
 export interface SaveClusterIniRequest {
+  archiveGeneration: number;
   cluster: Partial<ClusterIniFormValues>;
   token: string;
 }

@@ -1,5 +1,5 @@
 import {useEffect, useState, useMemo, useCallback} from "react";
-import {Alert, Col, Image, Input, InputNumber, Row, Select, Space, Tabs, Skeleton, Empty} from "antd";
+import {message, Alert, Col, Image, Input, InputNumber, Row, Select, Space, Tabs, Skeleton, Empty} from "antd";
 import {useTranslation} from "react-i18next";
 import ItemsList from "./ItemsList";
 import {getCategoryLabel} from "../../utils/translate.ts";
@@ -46,17 +46,25 @@ export default function ItemsManager({
 
     // Fetch online players
     useEffect(() => {
-        setIsLoadingPlayers(false);
+        let active = true;
+        setIsLoadingPlayers(true);
+        setPlayerList([]);
+        setKuId(undefined);
         getAllOnlinePlayersApi(cluster || '').then(resp => {
-            if (resp.code === 200) {
-                setPlayerList(resp.data);
-                if (resp.data?.length > 0) {
-                    setKuId(resp.data[0].kuId);
-                }
+            if (!active) return;
+            if (resp.code === 206) message.warning(resp.msg);
+            else if (resp.code !== 200) throw new Error(resp.msg);
+            setPlayerList(resp.data);
+            if (resp.data?.length) {
+                setLevelName(resp.data[0].levelName);
+                setKuId(resp.data[0].kuId);
             }
+        }).catch(error => {
+            if (active) message.error(error.message);
         }).finally(() => {
-            setIsLoadingPlayers(false);
+            if (active) setIsLoadingPlayers(false);
         });
+        return () => { active = false };
     }, [cluster, setPlayerList]);
 
     // Process data when dataSource changes
@@ -88,16 +96,16 @@ export default function ItemsManager({
 
     // Get selected player info
     const selectedPlayer = useMemo(() => {
-        return playerList.find(player => player.kuId === kuId);
-    }, [playerList, kuId]);
+        return playerList.find(player => player.kuId === kuId && player.levelName === levelName);
+    }, [playerList, kuId, levelName]);
 
     const tabItems = useMemo(() => {
         return Object.keys(filteredData).map(key => ({
             key,
             label: getCategoryLabel(key),
-            children: <ItemsList levelName={levelName} items={filteredData[key]} kuId={kuId} amount={amount} />
+            children: <ItemsList levelName={levelName} items={filteredData[key]} kuId={selectedPlayer?.kuId} amount={amount} />
         }));
-    }, [filteredData, levelName, kuId, amount]);
+    }, [filteredData, levelName, selectedPlayer, amount]);
 
     return (
         <ProCard>
@@ -118,8 +126,8 @@ export default function ItemsManager({
                                     <>
                                         <Select
                                             style={{ width: 120 }}
-                                            onChange={value => setLevelName(value)}
-                                            defaultValue={notHasLevels ? "" : levels[0].levelName}
+                                            onChange={value => {setLevelName(value); setKuId(undefined)}}
+                                            value={levelName}
                                             options={levels.map(level => ({
                                                 value: level.key,
                                                 label: level.levelName,
@@ -129,7 +137,7 @@ export default function ItemsManager({
                                         <Select
                                             value={kuId}
                                             style={{ width: 120 }}
-                                            options={playerList.map(player => ({
+                                            options={playerList.filter(player => player.levelName === levelName).map(player => ({
                                                 value: player.kuId,
                                                 label: player.name
                                             }))}

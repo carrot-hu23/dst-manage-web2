@@ -5,7 +5,7 @@ import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 
 import LogView from "./LogView.jsx";
-import {sendCommandApi} from "../../../api/level.jsx";
+import {sendCommandApi} from "../../../api/commdApi.ts";
 import {useLevelsStore} from "../../../store/useLevelsStore.tsx";
 import {ProCard} from "@ant-design/pro-components";
 
@@ -84,10 +84,11 @@ export default () => {
                 if (resp.code === 200) {
                     message.success(t('panel.command.send.success'))
                 } else {
-                    message.error(t('panel.command.send.error'))
+                    message.error(resp.msg || t('panel.command.send.error'))
                 }
-                setSpinLoading(false)
             })
+            .catch(error => message.error(error.response?.data?.msg || t('panel.command.send.error')))
+            .finally(() => setSpinLoading(false))
     }
 
     return <>

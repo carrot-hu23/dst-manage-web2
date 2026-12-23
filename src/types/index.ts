@@ -6,7 +6,8 @@ export interface ApiResponse<T = any> {
 }
 
 export interface Player {
-    key: "",
+    key: string,
+    levelName: string,
     name: string,
     kuId: string,
     role: string,

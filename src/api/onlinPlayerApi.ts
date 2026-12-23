@@ -1,8 +1,7 @@
-// @ts-ignore
 import { http } from "../utils/http";
 
 async function getOnlinePlayersApi(cluster: string,levelName: string) {
-    const url = `/api/game/8level/players?levelName=${levelName}`
+    const url = `/api/game/8level/players?levelName=${encodeURIComponent(levelName)}`
     const response = await http.get(url,{
         headers: {
             'Cluster': cluster,
@@ -19,6 +18,22 @@ async function getAllOnlinePlayersApi(cluster: string) {
         }
     })
     return response.data
+}
+
+type PlayerAction = {
+    levelName: string
+    kuId: string
+    action: string
+    destination?: string
+}
+
+export async function playerActionApi(cluster: string, action: PlayerAction, signal?: AbortSignal) {
+    const {data} = await http.post('/api/game/8level/players/action', action, {
+        headers: {Cluster: cluster},
+        timeout: 15000,
+        signal
+    })
+    return data
 }
 
 export {

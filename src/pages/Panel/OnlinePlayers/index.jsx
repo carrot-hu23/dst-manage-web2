@@ -1,16 +1,15 @@
 /* eslint-disable no-unused-vars */
 /* eslint-disable react/prop-types */
 import {useParams} from "react-router-dom";
-import React, {useEffect, useState} from "react";
+import React, {useEffect, useRef, useState} from "react";
 import {useTranslation} from "react-i18next";
 
-import {Image, Skeleton, Col, Button, Space, Spin, Select, List, Tag, Row} from 'antd';
+import {Alert, Image, Skeleton, Col, Button, Space, Spin, Select, List, Tag, Row} from 'antd';
 
 import {dstRoles} from '../../../utils/dst';
 import style from "../../DstServerList/index.module.css";
 import HiddenText from "../../Home/HiddenText/HiddenText";
 import {useLevelsStore} from "../../../store/useLevelsStore.tsx";
-import {usePlayerListStore} from "../../../store/usePlayerListStore.tsx";
 import {getAllOnlinePlayersApi, getOnlinePlayersApi} from "../../../api/onlinPlayerApi";
 import PlayerBtn from "./PlayerBtn.jsx";
 import PlayerDetailDrawer from "./PlayerDetailDrawer.jsx";
@@ -25,49 +24,46 @@ const Online = () => {
     const [spin, setSpin] = useState(false)
 
     const levels = useLevelsStore((state) => state.levels)
-    const playerList = usePlayerListStore((state) => state.playerList)
-    const setPlayerList = usePlayerListStore((state) => state.setPlayerList)
+    const [playerList, setPlayerList] = useState([])
+    const [queryError, setQueryError] = useState("")
 
     const notHasLevels = levels === undefined || levels === null || levels.length === 0
-    const [levelName, setLevelName] = useState(notHasLevels ? "" : levels[0].key)
+    const [levelName, setLevelName] = useState(undefined)
     const [detailPlayer, setDetailPlayer] = useState(null)
 
-    useEffect(() => {
-        setLoading(true)
-        getAllOnlinePlayersApi(cluster)
-            .then(resp => {
-                if (resp.code === 200) {
-                    setPlayerList(resp.data)
-                }
+    const requestId = useRef(0)
+    const queryPlayers = async (world) => {
+        const id = ++requestId.current
+        setLevelName(world)
+        setSpin(true)
+        setDetailPlayer(null)
+        setPlayerList([])
+        setQueryError("")
+        try {
+            const resp = world ? await getOnlinePlayersApi(cluster, world) : await getAllOnlinePlayersApi(cluster)
+            if (id !== requestId.current) return
+            if (resp.code === 206) setQueryError(resp.msg)
+            else if (resp.code !== 200) throw new Error(resp.msg)
+            setPlayerList(resp.data || [])
+        } catch (error) {
+            if (id !== requestId.current) return
+            setPlayerList([])
+            setQueryError(error.response?.data?.msg || error.message || t('customCommands.load.error'))
+        } finally {
+            if (id === requestId.current) {
+                setSpin(false)
                 setLoading(false)
-            })
-    }, [])
-
-
-    function queryPlayers() {
-        setSpin(true)
-        getOnlinePlayersApi(cluster, levelName)
-            .then(resp => {
-                if (resp.code === 200) {
-                    setPlayerList(resp.data)
-                }
-                setSpin(false)
-            })
+            }
+        }
     }
 
-    function queryAllPlayers() {
-        setSpin(true)
-        getAllOnlinePlayersApi(cluster)
-            .then(resp => {
-                if (resp.code === 200) {
-                    setPlayerList(resp.data)
-                }
-                setSpin(false)
-            })
-    }
+    useEffect(() => {
+        queryPlayers()
+        return () => { requestId.current++ }
+    }, [cluster])
 
     const handleChange = (value) => {
-        setLevelName(value)
+        queryPlayers(value)
     }
 
     return (
@@ -79,25 +75,27 @@ const Online = () => {
                         width: 120,
                     }}
                     onChange={handleChange}
-                    defaultValue={notHasLevels ? "" : levels[0].levelName}
+                    placeholder={t("panel.query_all")}
+                    value={levelName}
                     options={levels.map(level => ({
                         value: level.key,
                         label: level.levelName,
                     }))}
                 />
                 <Button type={'primary'} size={'small'} onClick={() => {
-                    queryPlayers()
+                    queryPlayers(levelName)
                 }}>{t('panel.query')}</Button>
                 <Button type={'primary'} size={'small'} onClick={() => {
-                    queryAllPlayers()
+                    queryPlayers()
                 }}>{t('panel.query_all')}</Button>
-                <Tag color={'green'}>{playerList.length}</Tag>
+                <Tag color={queryError ? 'orange' : 'green'}>{queryError && !playerList.length ? '—' : playerList.length}</Tag>
             </Space>}>
+            {queryError && <Alert type="warning" showIcon message={queryError}/> }
             {notHasLevels && (
                 <span>{t('panel.noLevelsAvailable')}</span>
             )}
 
-            {!notHasLevels && (
+            {!notHasLevels && (!queryError || playerList.length > 0) && (
                 <Spin spinning={spin}>
                     <Skeleton loading={loading} active>
                         <List
@@ -108,9 +106,10 @@ const Online = () => {
                                 total: playerList.length,
                                 pageSizeOptions: [5, 10, 20, 50, 100]
                             }}
+                            rowKey="kuId"
                             dataSource={playerList}
                             renderItem={(item) => (
-                                <List.Item>
+                                <List.Item key={item.kuId}>
                                     <Space align="center" size={'middle'}>
                                         <div>
                                             <Image preview={false} width={48}
@@ -127,7 +126,9 @@ const Online = () => {
                                     </Space>
                                     <div>{item.day}{t('panel.day')}</div>
                                     <Space>
-                                        <PlayerBtn player={item} levelName={levelName}/>
+                                        <Tag>{levels.find(level => level.key === item.levelName)?.levelName || item.levelName}</Tag>
+                                        <PlayerBtn key={item.kuId} player={item} levelName={item.levelName}
+                                                   playerList={playerList.filter(p => p.levelName === item.levelName)}/>
                                         <Button type="default" size="small" onClick={() => setDetailPlayer(item)}>
                                             {t('panel.playerDetails')}
                                         </Button>
@@ -140,12 +141,12 @@ const Online = () => {
                 </Spin>
             )}
 
-            <PlayerDetailDrawer
+            {detailPlayer && <PlayerDetailDrawer
                 player={detailPlayer}
                 visible={!!detailPlayer}
                 onClose={() => setDetailPlayer(null)}
-                levelName={levelName}
-            />
+                levelName={detailPlayer.levelName}
+            />}
 
         </ProCard>
 

@@ -2,7 +2,7 @@ import React, {useEffect, useState} from "react";
 import {useTranslation} from "react-i18next";
 
 import {Button, Input, Select, Space, message, Spin, Divider, Tag} from 'antd';
-import {sendCommandApi} from "../../../api/level.jsx";
+import {sendCommandApi} from "../../../api/commdApi.ts";
 import {useLevelsStore} from "../../../store/useLevelsStore.tsx";
 import {ProCard} from "@ant-design/pro-components";
 import OtherIOrder from "../../TooManyItemsPlus/OtherIOrder.tsx";
@@ -50,50 +50,29 @@ export default () => {
         setCommand2(e.target.value);
     };
 
-    const notHasLevels = levels?.length === 0
-    const [levelName, setLevelName] = useState(notHasLevels ? "" : levels[0]?.key)
+    const [commandLevel, setCommandLevel] = useState(levels[0]?.key)
+    const [announcementLevel, setAnnouncementLevel] = useState(levels[0]?.key)
 
-    function sendInstructOrder() {
-        if (command === "") {
+    const send = async (level, text, announce = false) => {
+        if (!text.trim() || !levels.some(item => item.key === level)) {
             message.warning(t('panel.command.required'))
             return
         }
-        console.log(levelName, command)
         setSpin(true)
-        addHistory(command)
-        sendCommandApi("", levelName, command)
-            .then(resp => {
-                if (resp.code === 200) {
-                    message.success(t('panel.command.send.success'))
-                } else {
-                    message.error(t('panel.command.send.error'))
-                }
-                setSpin(false)
-            })
-    }
-
-    function SentBroad() {
-        if (command2 === "") {
-            message.warning(t('panel.command.required'))
-            return
+        try {
+            const payload = announce ? 'c_announce(' + JSON.stringify(text) + ')' : text
+            const resp = await sendCommandApi("", level, payload)
+            if (resp.code !== 200) {
+                message.error(resp.msg || t('panel.command.send.error'))
+                return
+            }
+            addHistory(text)
+            message.success(t('panel.command.send.success'))
+        } catch (error) {
+            message.error(error.response?.data?.msg || t('panel.command.send.error'))
+        } finally {
+            setSpin(false)
         }
-        console.log(levelName, command2)
-        setSpin(true)
-        const cmd = `c_announce"${command2}"`
-        addHistory(command2)
-        sendCommandApi("", levelName, cmd)
-            .then(resp => {
-                if (resp.code === 200) {
-                    message.success(t('panel.command.send.success'))
-                } else {
-                    message.error(t('panel.command.send.error'))
-                }
-                setSpin(false)
-            })
-    }
-
-    const handleChange = (value) => {
-        setLevelName(value)
     }
 
     return (
@@ -104,11 +83,11 @@ export default () => {
             <Spin spinning={spin} tip={t('panel.command.sending')}>
                 <Space size={8}>
                     <Select
-                        defaultValue={notHasLevels ? "" : levels[0].levelName}
+                        value={commandLevel}
                         style={{
                             width: 120,
                         }}
-                        onChange={handleChange}
+                        onChange={setCommandLevel}
                         options={levels.map(level => {
                             return {
                                 value: level.key,
@@ -120,7 +99,7 @@ export default () => {
                 <br/><br/>
                 <TextArea onChange={onchange} rows={3}/>
                 <br/><br/>
-                <Button type="primary" onClick={() => sendInstructOrder()}>
+                <Button type="primary" onClick={() => send(commandLevel, command)}>
                     {t('panel.remote.send.command')}
                 </Button>
 
@@ -129,11 +108,11 @@ export default () => {
 
                 <Space size={8}>
                     <Select
-                        defaultValue={notHasLevels ? "" : levels[0].levelName}
+                        value={announcementLevel}
                         style={{
                             width: 120,
                         }}
-                        onChange={handleChange}
+                        onChange={setAnnouncementLevel}
                         options={levels.map(level => {
                             return {
                                 value: level.key,
@@ -145,7 +124,7 @@ export default () => {
                 <br/><br/>
                 <TextArea onChange={onchange2} rows={3}/>
                 <br/><br/>
-                <Button type="primary" onClick={() => SentBroad()}>
+                <Button type="primary" onClick={() => send(announcementLevel, command2, true)}>
                     {t('panel.remote.send.message')}
                 </Button>
             </Spin>

@@ -2,44 +2,29 @@ import {Button, message} from "antd";
 import React, {useState} from "react";
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
-import {createBackupApi} from "../../../api/backupApi.jsx";
+import {backupError, createBackupApi} from "../../../api/backupApi.jsx";
 
-
-export default ({block, style})=>{
-
+export default function CreateBackUpBtn({block, style, cluster, onCreated}) {
     const {t} = useTranslation()
-    const [createBackupStatus, setCreateBackupStatus] = useState(false)
-    const {cluster} = useParams()
-    const createBackupOnClick = () => {
-        setCreateBackupStatus(true)
-        createBackupApi(cluster)
-            .then(response => {
-                if (response.code === 200) {
-                    message.success(t('panel.backup.success'))
-                } else {
-                    message.warning(t('panel.backup.error'))
-                }
-                setCreateBackupStatus(false)
-            })
-            .catch(error => {
-                console.log(error)
-                setCreateBackupStatus(false)
-            })
+    const [creating, setCreating] = useState(false)
+    const params = useParams()
+
+    const createBackup = async () => {
+        setCreating(true)
+        try {
+            await createBackupApi(cluster ?? params.cluster)
+            message.success(t('panel.backup.success'))
+            onCreated?.()
+        } catch (error) {
+            message.error(backupError(error, t('panel.backup.error')))
+        } finally {
+            setCreating(false)
+        }
     }
 
-    return(
-        <>
-            <Button
-                block={block}
-                type={'primary'}
-                    onClick={() => {
-                        createBackupOnClick()
-                    }}
-                    loading={createBackupStatus}
-                    style={style}
-            >
-                {t('panel.backup.create')}
-            </Button>
-        </>
+    return (
+        <Button block={block} type="primary" onClick={createBackup} loading={creating} style={style}>
+            {t('panel.backup.create')}
+        </Button>
     )
 }

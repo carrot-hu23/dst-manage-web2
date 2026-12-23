@@ -1,5 +1,5 @@
 import {useTranslation} from "react-i18next";
-import React, {useEffect, useRef, useState} from "react";
+import React, {useCallback, useEffect, useRef, useState} from "react";
 import {
     Alert,
     Button,
@@ -52,15 +52,13 @@ interface LevelItemProps {
     porklandSetting?: Record<string, object>
     levelName: string,
     level: LevelData,
-    changeLevel: (levelName: string, newValue: Record<string, unknown>) => void,
+    changeLevel: (uuid: string, newValue: Record<string, unknown>) => void,
     has: (permission: string) => boolean
 }
 
 const LevelItem: React.FC<LevelItemProps> = ({dstWorldSetting, porklandSetting, levelName, level, changeLevel, has}) => {
     const {t} = useTranslation();
-    useEffect(() => {
-    }, [level]);
-    const items: any = [
+    const items: TabsProps['items'] = [
         {
             label: t('level.leveldataoverride'),
             children: <div className={'scrollbar'} style={{
@@ -73,7 +71,7 @@ const LevelItem: React.FC<LevelItemProps> = ({dstWorldSetting, porklandSetting, 
                                    levelName={levelName}
                                    level={level} changeLevel={changeLevel} has={has}/>
             </div>,
-            key: 1,
+            key: '1',
         },
         {
             label: t('level.modoverrides'),
@@ -85,10 +83,10 @@ const LevelItem: React.FC<LevelItemProps> = ({dstWorldSetting, porklandSetting, 
             }}><Modoverrides levelName={levelName} level={level}
                              changeLevel={changeLevel} has={has}/>
             </div>,
-            key: 2,
+            key: '2',
         },
         {
-            key: 3,
+            key: '3',
             label: t('level.serverIni'),
             children: <div className={'scrollbar'} style={{
                 height: 'calc(100vh - 340px)',
@@ -132,7 +130,7 @@ const Leveldataoverride: React.FC<LevelItemProps> = (props) => {
                                    porklandSetting={props.porklandSetting}
                                    changeValue={(value) => {
                                        setLeveldataoverride(value)
-                                       props.changeLevel(props.levelName, {leveldataoverride: value})
+                                       props.changeLevel(props.level.uuid, {leveldataoverride: value})
                                        editorRef?.current?.setValue(value)
                                    }}/>,
         },
@@ -152,7 +150,7 @@ const Leveldataoverride: React.FC<LevelItemProps> = (props) => {
                                }}
                                onChange={value => {
                                    if (props.changeLevel) {
-                                       props.changeLevel(props.levelName, {leveldataoverride: value})
+                                       props.changeLevel(props.level.uuid, {leveldataoverride: value})
                                        setLeveldataoverride(value)
                                    }
                                }}
@@ -187,7 +185,7 @@ const Modoverrides: React.FC<LevelItemProps> = (props) => {
                            }}
                            onChange={value => {
                                if (props.changeLevel) {
-                                   props.changeLevel(props.levelName || '', {modoverrides: value})
+                                   props.changeLevel(props.level.uuid, {modoverrides: value})
                                }
                            }}
             />
@@ -206,7 +204,7 @@ const ServerIni: React.FC<LevelItemProps> = (props) => {
         if (props.changeLevel) {
             // 确保 allValues 包含完整的 server_ini 数据
             const serverIni = allValues as unknown as LevelServerIni
-            props.changeLevel(props.levelName || '', {server_ini: serverIni})
+            props.changeLevel(props.level.uuid, {server_ini: serverIni})
         }
     }
 
@@ -335,22 +333,20 @@ const defaultDstWorldSetting = {
     }
 }
 
+const has: LevelItemProps['has'] = () => true
+
 const Level2 = () => {
     const {cluster} = useParams<{ cluster?: string }>();
-
-    const has= (p: string)=>{
-        return true
-    }
-
     const {t} = useTranslation();
-    const {i18n} = useTranslation();
-    const lang = i18n.language;
+    const loadId = useRef(0)
+    const [saving, setSaving] = useState(false)
 
     const [dstWorldSetting, setDstWorldSetting] = useState(defaultDstWorldSetting)
     const [porklandSetting, setPorklandSetting] = useState({})
     const [loading, setLoading] = useState(true)
 
     const levelListRef = useRef<LevelData[]>([]);
+    const [archiveGeneration, setArchiveGeneration] = useState(0)
     const [items, setItems] = useState<TabsProps['items']>([])
     const itemsRef = useRef<TabsProps['items']>([])
     const [activeKey, setActiveKey] = useState('');
@@ -375,10 +371,10 @@ const Level2 = () => {
         return saved !== 'true'
     })
 
-    const changeLevel = (levelName: string, changeValue: Record<string, unknown>) => {
+    const changeLevel = useCallback((uuid: string, changeValue: Record<string, unknown>) => {
         const oldLevels = levelListRef.current
         levelListRef.current = oldLevels.map(level => {
-            if (level.levelName === levelName) {
+            if (level.uuid === uuid) {
                 return {...level, ...changeValue}
             }
             return level
@@ -386,7 +382,7 @@ const Level2 = () => {
 
         // 如果修改了 server_ini，更新对应标签的 label
         if (changeValue.server_ini && itemsRef.current && itemsRef.current.length > 0) {
-            const updatedLevel = levelListRef.current.find(l => l.levelName === levelName)
+            const updatedLevel = levelListRef.current.find(l => l.uuid === uuid)
             if (!updatedLevel) {
                 return
             }
@@ -441,10 +437,22 @@ const Level2 = () => {
             itemsRef.current = newItems
             setItems(newItems)
         }
-    }
+    }, [renameForm, t])
 
     useEffect(() => {
+        const id = loadId.current
+        let active = true
         setLoading(true);
+        setSaving(false)
+        setConfirmLoading(false)
+        setOpenRename(false)
+        setOpenDownload(false)
+        setArchiveGeneration(0)
+        setOpenDelete(false)
+        setOpenAdd(false)
+        levelListRef.current = []
+        itemsRef.current = []
+        setItems([])
 
         async function fetchData() {
             try {
@@ -453,29 +461,16 @@ const Level2 = () => {
                     axios.get('/misc/dst_world_setting.json'),
                     axios.get('/misc/porkland_setting.json'),
                 ]);
+                const resp = await getLevelListApi(cluster);
+                if (!active) return
                 setDstWorldSetting(dstWorldSetting);
                 setPorklandSetting(porklandSetting);
-
-                const resp = await getLevelListApi();
-                if (resp.code === 200 && resp.data) {
+                if (resp.code === 200 && resp.archiveGeneration && Array.isArray(resp.data)) {
                     const levels = resp.data
+                    setArchiveGeneration(resp.archiveGeneration)
                     levelListRef.current = levels
                     const items2 = levels.map(level => {
                         const closable = (level.uuid !== "Master" && has('allowAddLevel'))
-                        if (lang === "en") {
-                            if (level.uuid === "Master") {
-                                level.levelName = "Forest"
-                            }
-                            if (level.uuid === "Caves") {
-                                level.levelName = "Caves"
-                            }
-                        }
-                        if (level.uuid !== "Master") {
-                            if (level.leveldataoverride === "return {}" || level.leveldataoverride === "") {
-                                level.leveldataoverride = forest
-                            }
-                        }
-
                         const menuItems: MenuProps['items'] = [
                             {
                                 key: 'rename',
@@ -530,18 +525,23 @@ const Level2 = () => {
                         setActiveKey(levels[0].uuid)
                     }
                 } else {
-                    message.error(t('level.fetch.error'))
+                    message.error(resp.msg || t('level.fetch.error'))
                 }
             } catch (error) {
+                if (!active) return
                 console.error('Error fetching data:', error);
                 message.error(t('level.fetch.error'))
             } finally {
-                setLoading(false);
+                if (active) setLoading(false);
             }
         }
 
         fetchData();
-    }, [cluster, lang, t]);
+        return () => {
+            active = false
+            loadId.current = id + 1
+        }
+    }, [changeLevel, cluster, renameForm, t]);
 
     // Helper functions
     const getMasterModoverrides = () => {
@@ -590,8 +590,12 @@ const Level2 = () => {
 
     // Save functionality
     const handleSave = async () => {
+        if (!archiveGeneration || saving || confirmLoading) return
+        const id = loadId.current
+        setSaving(true)
         try {
-            const resp = await updateLevelsApi({levels: levelListRef.current})
+            const resp = await updateLevelsApi({levels: levelListRef.current}, archiveGeneration)
+            if (id !== loadId.current) return
             if (resp.code === 200) {
                 message.success(t('level.save.success'))
             } else {
@@ -601,8 +605,11 @@ const Level2 = () => {
                 }
             }
         } catch (error) {
+            if (id !== loadId.current) return
             message.error(t('level.save.error'))
             console.error(error)
+        } finally {
+            if (id === loadId.current) setSaving(false)
         }
     }
 
@@ -637,14 +644,19 @@ const Level2 = () => {
             message.warning(t('level2.upload.invalidType'));
             return false;
         }
+        const id = loadId.current
         const reader = new FileReader();
         reader.onload = (event) => {
+            if (id !== loadId.current) return
             if (event.target) {
                 try {
                     const result = event.target?.result as string
                     const parsedData = JSON.parse(result);
                     const levels = parsedData.levels as LevelData[];
-                    levelListRef.current = levels;
+                    if (!Array.isArray(levels) || !levels.length || levels.some(level => !level?.uuid || !level.server_ini)) {
+                        message.error(t('level2.import.error'))
+                        return
+                    }
                     const items2 = levels.map(level => {
                         const closable = (level.uuid !== "Master" && has('allowAddLevel'))
                         const menuItems: MenuProps['items'] = [
@@ -695,8 +707,10 @@ const Level2 = () => {
                             closable: closable,
                         }
                     });
+                    levelListRef.current = levels
                     itemsRef.current = items2
                     setItems(items2);
+                    setActiveKey(levels[0].uuid)
                     message.success(t('level2.import.success'))
                 } catch (error) {
                     message.error(t('level2.import.error'))
@@ -710,7 +724,7 @@ const Level2 = () => {
 
     // Add level handlers
     const add = (levelName: string, uuid: string, leveldataoverride: string, modoverrides: string, server_ini: LevelServerIni) => {
-        const newPanes = items ? [...items] : [];
+        const newPanes = [...(itemsRef.current || [])];
 
         const newLevel: LevelData = {
             levelName,
@@ -786,12 +800,12 @@ const Level2 = () => {
     const removeLevel = (targetKey: string) => {
         let newActiveKey = activeKey;
         let lastIndex = -1;
-        items?.forEach((item, i) => {
+        itemsRef.current?.forEach((item, i) => {
             if (item.key === targetKey) {
                 lastIndex = i - 1;
             }
         });
-        const newPanes = items?.filter((item) => item.key !== targetKey);
+        const newPanes = itemsRef.current?.filter((item) => item.key !== targetKey);
         if (newPanes && newPanes.length && newActiveKey === targetKey) {
             if (lastIndex >= 0) {
                 newActiveKey = newPanes[lastIndex].key as string;
@@ -810,7 +824,7 @@ const Level2 = () => {
         if (action === 'add') {
             setOpenAdd(true);
         } else {
-            remove(targetKey as string);
+            if (!saving && !confirmLoading) remove(targetKey as string);
         }
     };
 
@@ -863,7 +877,10 @@ const Level2 = () => {
 
     // Create level
     const onCreateLevel = () => {
+        if (!archiveGeneration || confirmLoading || saving) return
+        const id = loadId.current
         levelForm.validateFields().then(() => {
+            if (id !== loadId.current) return
             const body = levelForm.getFieldsValue()
 
             if (body.levelName === undefined || body.levelName === '') {
@@ -882,23 +899,24 @@ const Level2 = () => {
             body.server_ini = getNextServerIni(body.levelName)
 
             setConfirmLoading(true)
-            createLevelApi(body).then(resp => {
+            createLevelApi(body, archiveGeneration).then(resp => {
+                if (id !== loadId.current) return
                 if (resp.code === 200 && resp.data) {
                     message.success(`${body.levelName} ${t('level.create.success')}`)
                     const data = resp.data
                     add(body.levelName, data.uuid, data.leveldataoverride, data.modoverrides, data.server_ini)
-                    setConfirmLoading(false)
                     setOpenAdd(false)
                 } else {
-                    message.error(`${body.levelName} ${t('level.create.error')}`)
-                    setConfirmLoading(false)
+                    message.error(resp.msg || `${body.levelName} ${t('level.create.error')}`)
                 }
             }).catch(() => {
+                if (id !== loadId.current) return
                 message.error(`${body.levelName} ${t('level.create.error')}`)
-                setConfirmLoading(false)
+            }).finally(() => {
+                if (id === loadId.current) setConfirmLoading(false)
             })
         }).catch(err => {
-            message.error(err.errorFields[0].errors[0])
+            if (id === loadId.current) message.error(err.errorFields?.[0]?.errors?.[0] || t('level.create.error'))
         });
     }
 
@@ -1024,11 +1042,11 @@ const Level2 = () => {
             />
             <Divider/>
             <Space size={8} wrap>
-                <Button type={"primary"} onClick={handleSave}>{t('level.save')}</Button>
+                <Button type={"primary"} disabled={!archiveGeneration || confirmLoading} loading={saving} onClick={handleSave}>{t('level.save')}</Button>
                 {has('allowAddLevel') &&
-                    <Button type={"primary"} onClick={() => setOpenAdd(true)}>{t('level.add')}</Button>
+                    <Button type={"primary"} disabled={!archiveGeneration || confirmLoading || saving} onClick={() => setOpenAdd(true)}>{t('level.add')}</Button>
                 }
-                <Upload beforeUpload={handleUpload} showUploadList={false}>
+                <Upload disabled={!archiveGeneration || confirmLoading || saving} beforeUpload={handleUpload} showUploadList={false}>
                     <Button type={'primary'}>{t('level2.import.button')}</Button>
                 </Upload>
                 <Button type={'primary'} onClick={handleDownload}>{t('backup.download')}</Button>
@@ -1099,22 +1117,24 @@ const Level2 = () => {
             title={t('level.delete.confirm.title', {name: deleteLevelName})}
             open={openDelete}
             onOk={() => {
+                if (!archiveGeneration || confirmLoading || saving) return
+                const id = loadId.current
                 setConfirmLoading(true)
-                deleteLevelApi(deleteLevelName)
+                deleteLevelApi(deleteLevelName, archiveGeneration)
                     .then(resp => {
+                        if (id !== loadId.current) return
                         if (resp.code === 200) {
                             message.success(t('level.delete.success'))
                             removeLevel(deleteLevelName)
-                            setConfirmLoading(false)
                             setOpenDelete(false)
                         } else {
-                            message.error(t('level.delete.error'))
-                            setConfirmLoading(false)
+                            message.error(resp.msg || t('level.delete.error'))
                         }
                     })
                     .catch(() => {
-                        message.error(t('level.delete.error'))
-                        setConfirmLoading(false)
+                        if (id === loadId.current) message.error(t('level.delete.error'))
+                    }).finally(() => {
+                        if (id === loadId.current) setConfirmLoading(false)
                     })
             }}
             confirmLoading={confirmLoading}

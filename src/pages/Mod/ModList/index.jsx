@@ -1,33 +1,28 @@
 import React, {useEffect, useRef, useState} from 'react';
 import _ from "lodash";
 import {Row, Col, Button, Space, Tooltip, message, Alert, Popconfirm, Spin, Select} from 'antd';
-import {useNavigate, useParams} from "react-router-dom";
+import {useNavigate} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import {format, parse} from "lua-json";
 
 import {updateModinfosApi} from '../../../api/modApi.jsx';
 import ModItem from "./ModItem/index.jsx";
 import ModConfigOptions from "../ModConfigOptions/index.jsx";
-import {useLevelsStore} from "../../../store/useLevelsStore";
-import {updateLevelsApi} from "../../../api/clusterLevelApi.jsx";
+import {updateLevelsApi} from "../../../api/levelApi";
 import i18n from "i18next";
 import {useUserPreferences} from "../../../hooks/useUserPreferences.ts";
 
 // eslint-disable-next-line react/prop-types
-export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRef, changeLevel, selectedLevelUuid}) => {
+export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRef, changeLevel, selectedLevelUuid, levels, archiveGeneration, onLevelsSaved}) => {
 
-    const levels = useLevelsStore((state) => state.levels)
-    const reFlushLevels = useLevelsStore((state) => state.reFlushLevels)
     const { t } = useTranslation()
     const navigate = useNavigate();
-    const {cluster} = useParams()
     const lang = i18n.language
     const {isDismissed, dismissAlert} = useUserPreferences()
 
     const [confirmLoading, setConfirmLoading] = useState(false);
     const [mod, setMod] = useState({})
-    const modListRef = useRef(modList)
-    const levelsRef = useRef(levels)
+    const saving = useRef(false)
     const removedMods = useRef(new Set())
     useEffect(() => {
         removedMods.current.clear()
@@ -76,65 +71,53 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
         }
     }
 
-    function saveModConfig() {
+    // Serialize full-list writes. A late response may only touch the same
+    // editor instance, including when the user switches away and back.
+    async function saveLevels(syncAll, removeId) {
+        if (saving.current) return false
+        if (!archiveGeneration || !levels.some(item => item.uuid === selectedLevelUuid)) {
+            message.warning(t('level.fetch.error'))
+            return false
+        }
+        const options = defaultConfigOptionsRef.current
+        const nextMods = removeId === undefined ? modList : modList.filter(item => item.modid !== removeId)
         const newLevels = []
-        for (const item of levelsRef.current) {
-            const modoverrides = formatModOverride(modListRef.current,
+        for (const item of levels) {
+            if (!syncAll && item.uuid !== selectedLevelUuid) {
+                newLevels.push(item)
+                continue
+            }
+            const modoverrides = formatModOverride(nextMods,
                 item.uuid === selectedLevelUuid ? '' : item.modoverrides)
-            if (modoverrides === null) return Promise.resolve(false)
+            if (modoverrides === null) return false
             newLevels.push({...item, modoverrides})
         }
-        console.log("save all levels modoverrides", newLevels)
-        return updateLevelsApi({levels: newLevels})
-            .then(resp => {
-                if (resp.code === 200) {
-                    message.info(t('mod.save.ok'))
-                    reFlushLevels(cluster)
-                    return true
-                } else {
-                    message.warning(t('level.save.error'))
-                    message.warning(resp.msg)
-                    return false
-                }
-            })
-            .catch(error => {
-                console.log(error);
-                message.error(t('mod.save.error'))
+        saving.current = true
+        setConfirmLoading(true)
+        try {
+            const resp = await updateLevelsApi({levels: newLevels}, archiveGeneration)
+            if (options !== defaultConfigOptionsRef.current) return false
+            if (resp.code !== 200) {
+                message.warning(resp.msg || t('level.save.error'))
                 return false
-            })
-    }
-
-    function saveLevelMod() {
-        if (!selectedLevelUuid) {
-            message.warning(t('level.fetch.error'))
-            return
-        }
-        const modoverrides = formatModOverride()
-        if (modoverrides === null) return
-        const newLevels = levels.map(item=>{
-            if (item.uuid === selectedLevelUuid) {
-                return {...item, modoverrides}
             }
-            return item
-        })
-        updateLevelsApi({levels: newLevels})
-            .then(resp => {
-                if (resp.code === 200) {
-                    message.success(t('level.save.success'))
-                    reFlushLevels(cluster)
-                        .then(resp=>{
-
-                        })
-                } else {
-                    message.warning(t('level.save.error'))
-                    message.warning(resp.msg)
-                }
-            })
-            .catch(error => {
-                console.log(error)
-                message.error(t('level.save.error'))
-            })
-        console.log(newLevels)
+            if (removeId !== undefined) {
+                removedMods.current.add(removeId)
+                options.delete(removeId)
+                delete modConfigOptionsRef.current[removeId]
+                setModList(current => current.filter(item => item.modid !== removeId))
+            }
+            // Keep the saved files and their original generation together.
+            onLevelsSaved(newLevels)
+            message.success(t(removeId !== undefined ? 'mod.delete.ok' : syncAll ? 'mod.save.ok' : 'level.save.success'))
+            return true
+        } catch (error) {
+            message.error(error.response?.data?.msg || t(removeId !== undefined ? 'mod.delete.error' : 'level.save.error'))
+            return false
+        } finally {
+            saving.current = false
+            setConfirmLoading(false)
+        }
     }
 
     function updateModConfigOptions() {
@@ -146,44 +129,12 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                 } else {
                     message.warning(t('mod.update.error'))
                 }
-                setConfirmLoading(false)
             })
+            .catch(() => message.error(t('mod.update.error')))
+            .finally(() => setConfirmLoading(false))
     }
 
-    const removeMod = (modId) => {
-        const newModList = modList.filter(mod => mod.modid !== modId)
-        const modoverrides = formatModOverride(newModList)
-        if (modoverrides === null) return Promise.resolve(false)
-        const newLevels = levelsRef.current.map(item => {
-            if (item.uuid === selectedLevelUuid) {
-                return {...item, modoverrides}
-            }
-            return item
-        })
-        return updateLevelsApi({levels: newLevels})
-            .then(resp => {
-                if (resp.code === 200) {
-                    removedMods.current.add(modId)
-                    defaultConfigOptionsRef.current.delete(modId)
-                    delete modConfigOptionsRef.current[modId]
-                    modListRef.current = newModList
-                    setModList([...newModList])
-                    setMod(current => current?.modid === modId ? (newModList[0] || {}) : current)
-                    message.success(t('mod.delete.ok'))
-                    reFlushLevels(cluster)
-                    return true
-                } else {
-                    message.warning(t('level.save.error'))
-                    message.warning(resp.msg)
-                    return false
-                }
-            })
-            .catch(error => {
-                console.log(error)
-                message.error(t('mod.delete.error'))
-                return false
-            })
-    }
+    const removeMod = modId => saveLevels(false, modId)
 
     useEffect(() => {
         // 去重：根据 modid 去重，保留第一个
@@ -197,18 +148,12 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
 
         // 如果去重后的列表和原列表不同，更新列表
         if (uniqueModList.length !== modList.length) {
-            modListRef.current = uniqueModList
             setModList(uniqueModList);
             return
         }
 
-        modListRef.current = uniqueModList
         setMod(current => uniqueModList.find(item => item.modid === current?.modid) || uniqueModList[0] || {})
     }, [modList, setModList])
-
-    useEffect(() => {
-        levelsRef.current = levels
-    }, [levels])
 
     useEffect(() => {
         // 检查用户是否已关闭提示
@@ -229,7 +174,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
     const selectedLevel = levels.find(item => item.uuid === selectedLevelUuid) || levels[0] || {}
 
     const handleChange = (value) => {
-        changeLevel(value)
+        if (!saving.current) changeLevel(value)
     }
 
     return (
@@ -262,7 +207,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                         </div>
                     </>}
                     <Space size={16} wrap>
-                        <Button type="primary" onClick={() => saveModConfig()}>{t('mod.save')}</Button>
+                        <Button type="primary" disabled={!selectedLevelUuid || confirmLoading} onClick={() => saveLevels(true)}>{t('mod.save')}</Button>
                         <Popconfirm
                             title={t('mod.tips2')}
                             okText={t('panel.y')}
@@ -280,6 +225,7 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                             style={{
                                 width: 120,
                             }}
+                            disabled={confirmLoading}
                             onChange={handleChange}
                             value={selectedLevelUuid || undefined}
                             options={levels.map(level=>{
@@ -294,7 +240,8 @@ export default ({modList, setModList,defaultConfigOptionsRef, modConfigOptionsRe
                             style={{
                                 backgroundColor: '#00B96B'
                             }}
-                            onClick={()=>saveLevelMod()}
+                            disabled={!selectedLevelUuid || confirmLoading}
+                            onClick={()=>saveLevels(false)}
                         >{t('mod.save.to', {name: selectedLevel?.levelName || selectedLevel?.uuid || ''})}</Button>
                     </Space>
                     <br/><br/>

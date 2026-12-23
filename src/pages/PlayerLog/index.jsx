@@ -150,15 +150,17 @@ export default ()=> {
                                 .then(resp => {
                                     if (resp.code === 200) {
                                         message.success(t('player.log.block.ok'))
+                                    } else {
+                                        message.error(resp.msg || t('cluster.save.error'))
                                     }
-                                })
+                                }).catch(error => message.error(error.response?.data?.msg || t('cluster.save.error')))
                         }}
                         onCancel={() => {
                         }}
                         okText={t('panel.y')}
                         cancelText={t('panel.n')}
                     >
-                        <Button size={'small'} type={'primary'} danger disabled={record.action === '[Announcement]'}>{t('player.log.block')}</Button>
+                        <Button size={'small'} type={'primary'} danger disabled={!record.kuId || record.action === '[Announcement]'}>{t('player.log.block')}</Button>
                     </Popconfirm>
                 </div>)
         },

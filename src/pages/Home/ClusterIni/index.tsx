@@ -23,8 +23,7 @@ import {
     ProFormText,
     ProFormTextArea,
     ProFormDigit,
-    ProFormSwitch,
-    FooterToolbar
+    ProFormSwitch
 } from "@ant-design/pro-components";
 
 import { useParams } from "react-router-dom";
@@ -53,7 +52,9 @@ const ClusterIni: React.FC = () => {
         return true
     }
 
-    const [loading, setLoading] = useState<boolean>(false)
+    const [loading, setLoading] = useState(true)
+    const [saving, setSaving] = useState(false)
+    const [snapshot, setSnapshot] = useState<ClusterIniResponse['data']>()
     const [formRef] = ProForm.useForm<ClusterIniFormValues>()
     const [choose, setChoose] = useState<string>("survival");
 
@@ -77,37 +78,48 @@ const ClusterIni: React.FC = () => {
     }
 
     const onFinish = async (values: ClusterIniFormValues) => {
-        const clusterValues = { ...values }
-        if (clusterValues.customization_mode) {
+        if (!snapshot?.archiveGeneration || saving) return false
+        // Some cluster settings have no form control. Retain their loaded values.
+        const clusterValues = { ...snapshot.cluster, ...values }
+        if (clusterValues.game_mode === 'customization' && clusterValues.customization_mode) {
             clusterValues.game_mode = clusterValues.customization_mode
         }
         const body = {
+            archiveGeneration: snapshot.archiveGeneration,
             cluster: clusterValues,
             token: values.cluster_token
         }
         if (body.cluster.cluster_description) {
             body.cluster.cluster_description = body.cluster.cluster_description.replace(/\n/g, "")
         }
-        const resp = await saveClusterIniApi("", body)
-        if (resp.code === 200) {
-            message.success(t('cluster.save.ok'))
-        } else {
-            message.warning(t('cluster.save.error'))
-            if (resp.msg) {
-                message.warning(resp.msg)
+        setSaving(true)
+        try {
+            const resp = await saveClusterIniApi(cluster || "", body)
+            if (resp.code === 200) {
+                message.success(t('cluster.save.ok'))
+                return true
             }
+            message.warning(resp.msg || t('cluster.save.error'))
+        } catch {
+            message.error(t('cluster.save.error'))
+        } finally {
+            setSaving(false)
         }
-        return true
+        return false
     }
 
     useEffect(() => {
+        let active = true
         setLoading(true)
+        setSnapshot(undefined)
         getClusterIniApi(cluster || "")
             .then((resp: ClusterIniResponse) => {
-                if (resp.code === 200) {
+                if (!active) return
+                if (resp.code === 200 && resp.data?.archiveGeneration && resp.data.cluster) {
                     const serverData = resp.data.cluster
                     let formValues: ClusterIniFormValues = {
                         ...serverData,
+                        customization_mode: undefined,
                         cluster_token: resp.data.token,
                     }
                     if (!isKnownGameMode(serverData.game_mode)) {
@@ -117,13 +129,20 @@ const ClusterIni: React.FC = () => {
                             game_mode: 'customization',
                         }
                     }
-                    formRef?.setFieldsValue(formValues)
+                    formRef.setFieldsValue(formValues)
                     setChoose(formValues.game_mode)
+                    setSnapshot(resp.data)
                 } else {
-                    message.warning(t('cluster.fetch.error'))
+                    message.warning(resp.msg || t('cluster.fetch.error'))
                 }
-                setLoading(false)
             })
+            .catch(() => {
+                if (active) message.error(t('cluster.fetch.error'))
+            })
+            .finally(() => {
+                if (active) setLoading(false)
+            })
+        return () => { active = false }
     }, [cluster, formRef, t])
 
     const [open, setOpen] = useState<boolean>(false)
@@ -492,7 +511,7 @@ const ClusterIni: React.FC = () => {
                             ]}
                         />
                         <div>
-                            <Button type="primary" onClick={() => formRef.submit()}>
+                            <Button type="primary" loading={saving} disabled={!snapshot?.archiveGeneration} onClick={() => formRef.submit()}>
                                 {t('cluster.save')}
                             </Button>
                         </div>

@@ -20,7 +20,7 @@ import {
 import {useParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import {addJobTaskApi, deleteJobTaskApi, getJobTaskListApi, getTaskServerTime} from "../../../api/jobTaskApi.jsx";
-import {getLevelListApi} from "../../../api/clusterLevelApi.jsx";
+import {getLevelListApi} from "../../../api/levelApi";
 
 const {Option} = Select;
 const { TextArea } = Input;
@@ -279,7 +279,10 @@ export default ({active}) => {
                 } else {
                     message.error(t('setting.timedTask.create.error') + response.msg);
                 }
-            })).catch(err => console.log(err))
+            })).catch(err => {
+                const reason = err.response?.data?.msg
+                message.error(reason || t('setting.timedTask.create.error'))
+            })
         };
         const [activeTab, setActiveTab] = useState('default');
 
@@ -327,7 +330,8 @@ export default ({active}) => {
                             rules={[
                                 { required: true, message: t('setting.timedTask.form.cron.required') },
                                 {
-                                    pattern: /^(\*|[0-5]?\d) (\*|[0-2]?\d) (\*|[1-3]?\d) (\*|[1-12]) (\*|[0-6])$/,
+                                    // The server's cron.ParseStandard validates ranges, lists and steps.
+                                    pattern: /^\s*\S+(?:\s+\S+){4}\s*$/,
                                     message: t('setting.timedTask.form.cron.pattern'),
                                 },
                             ]}

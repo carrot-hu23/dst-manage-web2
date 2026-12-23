@@ -1,109 +1,61 @@
-import { http } from "../utils/http";
+import {http} from "../utils/http";
 
-async function createBackupApi(cluster) {
-    const url = '/api/game/backup'
-    const response = await http.post(url,null,{
-        headers: {
-            'Cluster': cluster,
-        }
+const base = '/api/game/backup'
+
+async function request(cluster, method, path = '', options = {}) {
+    const {data} = await http.request({
+        url: base + path,
+        method,
+        headers: {Cluster: cluster},
+        ...options,
     })
-    return response.data
+    if (data?.code !== 200) throw new Error(data?.msg || '')
+    return data
 }
 
-async function getBackupApi(cluster) {
-    const url = '/api/game/backup'
-    const response = await http.get(url,{
-        params: { _t: Date.now() },
-        headers: {
-            'Cluster': cluster,
-        }
-    })
-    return response.data
+export function createBackupApi(cluster) {
+    return request(cluster, 'post', '', {timeout: 0})
 }
 
-async function deleteBackupApi(cluster,names) {
-    const url = '/api/game/backup'
-    const response = await http.delete(url, {
-        data: {
-            fileNames: names,
-        },
-        headers: {
-            'Cluster': cluster,
-        }
-    })
-    return response.data
+export function getBackupApi(cluster) {
+    return request(cluster, 'get', '', {params: {_t: Date.now()}})
 }
 
-async function renameBackupApi(cluster,data) {
-    const url = '/api/game/backup'
-    const response = await http.put(url, data,{
-        headers: {
-            'Cluster': cluster,
-        }
-    })
-    return response.data
+export function deleteBackupApi(cluster, fileNames) {
+    return request(cluster, 'delete', '', {data: {fileNames}})
 }
 
-async function restoreBackupApi(cluster,fileName) {
-    const response = await http.get('/api/game/backup/restore', {
-        params: { backupName: fileName },
-        headers: {
-            'Cluster': cluster,
-        }
-    })
-    return response.data
+export function renameBackupApi(cluster, data) {
+    return request(cluster, 'put', '', {data})
 }
 
-async function getBackupSnapshotsSettingApi(cluster) {
-    const url = '/api/game/backup/snapshot/setting'
-    const response = await http.get(url,{
-        headers: {
-            'Cluster': cluster,
-        }
-    })
-    return response.data
+export function restoreBackupApi(cluster, backupName) {
+    return request(cluster, 'get', '/restore', {params: {backupName}, timeout: 0})
 }
 
-async function saveBackupSnapshotsSettingApi(cluster, data) {
-    if (data.enable) {
-        data.enable = 1
-    } else {
-        data.enable = 0
-    }
-    if (data.isCSave) {
-        data.isCSave = 1
-    } else {
-        data.isCSave = 0
-    }
-    const url = '/api/game/backup/snapshot/setting'
-    const response = await http.post(url, data,{
-        headers: {
-            'Cluster': cluster,
-        }
-    })
-    return response.data
+export function uploadBackupApi(cluster, files) {
+    const data = new FormData()
+    files.forEach(file => data.append('file', file))
+    return request(cluster, 'post', '/upload', {data, timeout: 0})
 }
 
-async function getBackupSnapshotsList(cluster) {
-    const url = '/api/game/backup/snapshot/list'
-    const response = await http.get(url,{
-        params: { _t: Date.now() },
-        headers: {
-            'Cluster': cluster,
-        }
-    })
-    return response.data
+export function backupDownloadUrl(fileName) {
+    return base + '/download?fileName=' + encodeURIComponent(fileName)
 }
 
-export {
-    createBackupApi,
-    getBackupApi,
-    deleteBackupApi,
-    renameBackupApi,
-    restoreBackupApi,
+export function getBackupSnapshotsSettingApi(cluster) {
+    return request(cluster, 'get', '/snapshot/setting')
+}
 
-    getBackupSnapshotsSettingApi,
-    saveBackupSnapshotsSettingApi,
-    getBackupSnapshotsList,
+export function saveBackupSnapshotsSettingApi(cluster, values) {
+    const data = {...values, enable: values.enable ? 1 : 0, isCSave: values.isCSave ? 1 : 0}
+    return request(cluster, 'post', '/snapshot/setting', {data})
+}
 
+export function getBackupSnapshotsList(cluster) {
+    return request(cluster, 'get', '/snapshot/list', {params: {_t: Date.now()}})
+}
+
+export function backupError(error, fallback) {
+    return error.response?.data?.msg || error.message || fallback
 }

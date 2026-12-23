@@ -1,13 +1,9 @@
 import {Alert, Button, Col, Image, message, Popconfirm, Row, Space, Tag} from "antd";
 import { genDstMapApi, hasWalrusHutPlainsApi } from "../../api/dstDataApi.ts";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-expect-error
-import { getLevelListApi } from "../../api/clusterLevelApi.jsx";
+import { getLevelListApi, readLevelServerLogApi } from "../../api/levelApi";
 import { useEffect, useState } from "react";
 import useIsMobile from "../../hooks/UseIsMobile";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-expect-error
-import {readLevelServerLogApi, sendCommandApi} from "../../api/level.jsx";
+import {sendCommandApi} from "../../api/commdApi.ts";
 import { useTranslation } from "react-i18next";
 import i18next from "../../locales/i18n.tsx";
 import { parse } from "lua-json";
@@ -40,14 +36,14 @@ export default () => {
     const [levels, setLevels] = useState<Level[]>([]);
     const [imageUrls, setImageUrls] = useState<string[]>([]);
     const [hasWalrusHutPlainsMap, setHasWalrusHutPlainsMap] = useState<Record<string, boolean>>({});
-    const [wasphive, setWasphive] = useState<string>();
+    const [wasphive, setWasphive] = useState<number>();
 
     // 获取所有世界列表（使用 getLevelObject 解析 leveldataoverride）
     const fetchLevels = async () => {
         try {
             const resp = await getLevelListApi();
             if (resp.code === 200) {
-                const newLevels: Level[] = resp.data.map((l: any) => {
+                const newLevels: Level[] = (resp.data ?? []).map((l: any) => {
                     // leveldataoverride 可能为空、"return {}" 等
                     const raw = (l.leveldataoverride && l.leveldataoverride.trim()) ? l.leveldataoverride : "";
                     let location: string = "forest"; // 默认 forest（和你之前逻辑一致）
@@ -149,7 +145,8 @@ export default () => {
     };
 
     const fetchWasphive = async (cluster: string, levelName: string) =>{
-        await sendCommandApi(cluster, levelName, "c_countprefabs(\"wasphive\")")
+        const sent = await sendCommandApi(cluster, levelName, "c_countprefabs(\"wasphive\")")
+        if (sent.code !== 200) return
         const resp = await readLevelServerLogApi(cluster, levelName, 100)
         if (resp.code === 200) {
             const lines = (resp.data || []) as string[]
@@ -157,7 +154,8 @@ export default () => {
                 if (line.includes('wasphives in the world.')) {
                     const splits = line.split(" ")
                     if (splits.length > 3) {
-                        setWasphive(splits[3])
+                        const count = Number(splits[3])
+                        if (Number.isFinite(count)) setWasphive(count)
                     }
                 }
             })

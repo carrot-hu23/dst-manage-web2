@@ -9,17 +9,15 @@ export default () => {
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [data, setData] = useState([]);
-    const startIndex = (currentPage - 1) * pageSize;
-    const endIndex = startIndex + pageSize;
-    const dataSource = data.slice(startIndex, endIndex);
 
     const [isOpenAddJobTask, setIsOpenAddJobTask] = useState(false)
 
     function getJobTaskList() {
         getWebLinkListApi("")
             .then(resp => {
+                if (resp.code !== 200) throw new Error(resp.msg)
                 setData(resp.data || [])
-            })
+            }).catch(error => message.error(error.message))
     }
 
     useEffect(() => {
@@ -65,7 +63,7 @@ export default () => {
                                         message.success(t('setting.webLinkSetting.delete.ok'))
                                         getJobTaskList()
                                     }
-                                })
+                                }).catch(() => message.error(t("setting.webLinkSetting.delete.error")))
                         }}
                         onCancel={() => {
 
@@ -83,21 +81,17 @@ export default () => {
     const AddWebLinkModal = ({isModalOpen, setIsModalOpen}) => {
 
         const [form] = Form.useForm()
-        const handleOk = () => {
-            form.validateFields().then(() => {
-                setIsModalOpen(false);
-            }).catch(err => {
-                // 验证不通过时进入
-                message.error(err.errorFields[0].errors[0])
-            });
-            const data = form.getFieldsValue()
-            addWebLinkApi("", data).then((response => {
-                if (response.code !== 200) {
-                    message.error(t('setting.webLinkSetting.create.error'))
-                }
+        const handleOk = async () => {
+            try {
+                const values = await form.validateFields()
+                const response = await addWebLinkApi("", values)
+                if (response.code !== 200) throw new Error(response.msg)
+                setIsModalOpen(false)
                 getJobTaskList()
                 message.success(t('setting.webLinkSetting.create.ok'))
-            })).catch(err => console.log(err))
+            } catch (error) {
+                if (!error.errorFields) message.error(error.message || t('setting.webLinkSetting.create.error'))
+            }
         };
 
         return (
@@ -164,7 +158,8 @@ export default () => {
                         x: 600,
                     }}
                     columns={columns}
-                    dataSource={dataSource}
+                    rowKey="ID"
+                    dataSource={data}
                     pagination={{
                         current: currentPage,
                         pageSize,

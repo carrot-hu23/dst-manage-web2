@@ -16,164 +16,144 @@ import {useTranslation} from "react-i18next";
 import {format, parse} from "lua-json";
 import {MinusCircleOutlined, PlusOutlined} from "@ant-design/icons";
 
-import {getLevelListApi, updateLevelsApi} from "../../../api/clusterLevelApi.jsx";
+import {getLevelListApi, updateLevelsApi} from "../../../api/levelApi";
 
 
-function parseWorldConfig(modoverrides, workshopId) {
-    try {
-        const object = parse(modoverrides)
-        // workshop-1754389029
-        if (object === null) {
-            return []
-        }
-        const mod = object[workshopId]
-        if (mod === null || mod === undefined || mod.configuration_options === undefined || mod.configuration_options.world_config === undefined) {
-            return []
-        }
-
-        const world_config = mod.configuration_options.world_config
-        console.log("lua to js", world_config)
-        const keys = Object.keys(world_config)
-        const items = []
-        for (const key of keys) {
-            items.push({
-                id: key,
-                name: world_config[key].name,
-                category: world_config[key].category,
-                galleryful: world_config[key].galleryful,
-                invisible: world_config[key].invisible,
-                extra: world_config[key].extra,
-                is_cave: world_config[key].is_cave,
-                note: world_config[key].note,
-                desc: world_config[key].desc,
-            })
-        }
-        return items
-    } catch (error) {
-        console.log(error)
-        return []
+// lua-json represents an empty Lua table as an array. Convert maps before
+// assigning named fields, or its formatter will silently drop those fields.
+function table(value) {
+    if (!value || typeof value !== 'object' || (Array.isArray(value) && value.length)) {
+        throw new Error('Expected a Lua table with named fields')
     }
+    return {...value}
 }
 
+function overrides(level) {
+    return table(parse(level.modoverrides.trim() || 'return {}'))
+}
 
-export default ({reload}) => {
+function parseWorldConfig(level, workshopId) {
+    const mod = overrides(level)[workshopId]
+    const config = mod?.configuration_options?.world_config
+    if (config === undefined) return []
+    return Object.entries(table(config)).map(([id, entry]) => ({...table(entry), id}))
+}
+
+export default () => {
     const {t} = useTranslation()
-
     const [levels, setLevels] = useState([])
-    const [loading, setLoading] = useState(false)
-
+    const [archiveGeneration, setArchiveGeneration] = useState(0)
+    const [loading, setLoading] = useState(true)
+    const [saving, setSaving] = useState(false)
+    const [ready, setReady] = useState(false)
     const [form] = Form.useForm()
-    const [workshopId, setWorkshopId] = useState("workshop-1754389029")
+    const [workshopId, setWorkshopId] = useState(() => localStorage.getItem('workshop')?.trim() || 'workshop-1754389029')
 
-    const updateWorkshopId = (workshopId) => {
-        setWorkshopId(workshopId)
-        // 重新读取配置
-        form.setFieldsValue({
-            world_config: parseWorldConfig(levels[0].modoverrides, workshopId)
-        })
+    const updateWorkshopId = (value, source = levels) => {
+        if (!source.length || saving) return
+        const id = value.trim()
+        setReady(false)
+        try {
+            if (!id) {
+                message.warning(t('tool.assembly.cannotBeEmpty'))
+                return
+            }
+            const master = source.find(level => level.uuid === 'Master') || source[0]
+            form.setFieldsValue({world_config: parseWorldConfig(master, id)})
+            setWorkshopId(id)
+            setReady(true)
+        } catch {
+            form.setFieldsValue({world_config: []})
+            message.error(t('mod.parse.error'))
+        }
     }
 
-    const saveWorkshop = ()=>{
-
-        const world_config =  form.getFieldValue().world_config
-        if (world_config === null || world_config === undefined) {
-            message.warning(t('tool.assembly.cannotBeEmpty'))
-            return
-        }
-        world_config.forEach(item => {
-            if (item !== null || item !== undefined) {
-                Object.keys(item).forEach(key => {
-                    if (item[key] === undefined) {
-                        delete item[key];
-                    }
-                });
+    const saveWorkshop = async () => {
+        if (saving || !ready || !archiveGeneration || !levels.length) return
+        setSaving(true)
+        try {
+            await form.validateFields()
+            const rows = form.getFieldValue('world_config')
+            if (!Array.isArray(rows)) {
+                message.warning(t('tool.assembly.cannotBeEmpty'))
+                return
             }
-
-        })
-        // 转成对象
-        const object = {}
-        if (world_config === null || world_config === undefined) {
-            message.warning(t('tool.assembly.cannotBeEmpty'))
-            return
-        }
-        world_config.forEach(item => {
-            const temp = {...item}
-            delete temp['id']
-            object[item.id] = temp
-        })
-
-        const levels2 = [...levels]
-        for (let level2 of levels2) {
-            let oldValue = level2.modoverrides
-            const mobject = parse(oldValue)
-            if (mobject[workshopId] === null || mobject[workshopId] === undefined || mobject[workshopId].configuration_options === undefined) {
-                mobject[workshopId] = {
-                    configuration_options: {
-                        world_config: {},
-                        default_galleryful: 0,
-                        auto_balancing: true,
-                        no_bat: true,
-                        world_prompt: false,
-                        say_dest: true,
-                        migration_postern: false,
-                        ignore_sinkholes: false,
-                        open_button: true,
-                        migrator_required: false,
-                        force_population: false,
-                        name_button: true,
-                        always_show_ui: false,
-                        gift_toasts_offset: 100,
-                    },
-                    enabled: true,
+            const worldConfig = {}
+            for (const row of rows) {
+                const id = row?.id?.trim()
+                if (!id || Object.hasOwn(worldConfig, id)) {
+                    message.warning(t('tool.assembly.saveError') + ' (ID ' + (id || '?') + ')')
+                    return
                 }
+                worldConfig[id] = Object.fromEntries(
+                    Object.entries(row).filter(([key, value]) => key !== 'id' && value !== undefined)
+                )
             }
-
-            mobject[workshopId].configuration_options.world_config = object
-
-            const newValue = format(mobject, {singleQuote: false})
-            level2.modoverrides = newValue
-        }
-
-        console.log(levels2)
-
-        updateLevelsApi({levels: levels2})
-            .then(resp => {
-                if (resp.code === 200) {
-                    message.success(t('tool.assembly.saveSuccess'))
-                    reload()
-                } else {
-                    message.error(t('tool.assembly.saveError'), resp.msg)
-                }
+            const next = levels.map(level => {
+                const mods = overrides(level)
+                const mod = mods[workshopId] === undefined ? {enabled: true} : table(mods[workshopId])
+                const options = mod.configuration_options === undefined ? {
+                    default_galleryful: 0,
+                    auto_balancing: true,
+                    no_bat: true,
+                    world_prompt: false,
+                    say_dest: true,
+                    migration_postern: false,
+                    ignore_sinkholes: false,
+                    open_button: true,
+                    migrator_required: false,
+                    force_population: false,
+                    name_button: true,
+                    always_show_ui: false,
+                    gift_toasts_offset: 100,
+                } : table(mod.configuration_options)
+                mods[workshopId] = {...mod, configuration_options: {...options, world_config: worldConfig}}
+                const modoverrides = format(mods, {singleQuote: false})
+                parse(modoverrides)
+                return {...level, modoverrides}
             })
-
+            const resp = await updateLevelsApi({levels: next}, archiveGeneration)
+            if (resp.code !== 200) {
+                message.error(resp.msg || t('tool.assembly.saveError'))
+                return
+            }
+            setLevels(next)
+            message.success(t('tool.assembly.saveSuccess'))
+        } catch (error) {
+            if (!error?.errorFields) {
+                message.error(error?.response?.data?.msg || t('tool.assembly.saveError'))
+            }
+        } finally {
+            setSaving(false)
+        }
     }
 
     useEffect(() => {
-        setLoading(true)
+        let active = true
         getLevelListApi()
             .then(resp => {
-                console.log(resp)
-                if (resp.code === 200) {
-                    const levels = resp.data
-                    setLevels(levels)
-                    let workshop1 = localStorage.getItem('workshop')
-                    if (workshop1 === null || workshop1 === undefined || workshop1 === "") {
-                        workshop1 = "workshop-1754389029"
-                    }
-                    setWorkshopId(workshop1)
-                    form.setFieldsValue({
-                        world_config: parseWorldConfig(levels[0].modoverrides, workshop1)
-                    })
+                if (!active) return
+                if (resp.code !== 200 || !resp.archiveGeneration || !Array.isArray(resp.data) || !resp.data.length) {
+                    message.error(resp.msg || t('level.fetch.error'))
+                    return
                 }
-                setLoading(false)
+                setArchiveGeneration(resp.archiveGeneration)
+                setLevels(resp.data)
+                updateWorkshopId(workshopId, resp.data)
+            }).catch(() => {
+                if (active) message.error(t('level.fetch.error'))
+            }).finally(() => {
+                if (active) setLoading(false)
             })
+        return () => { active = false }
     }, [])
 
     const items = [
         {
             label: t('tool.tab.assembly'),
             children: <div>
-                <SelectorMod form={form} updateWorkshopId={updateWorkshopId} workshopId={workshopId} saveWorkshop={saveWorkshop} />
+                <SelectorMod form={form} updateWorkshopId={updateWorkshopId} workshopId={workshopId}
+                             saveWorkshop={saveWorkshop} ready={ready} saving={saving} />
             </div>,
             key: '1',
         },
@@ -190,24 +170,22 @@ export default ({reload}) => {
     return (
         <>
             <Skeleton loading={loading}>
-                <Tabs
-                    items={items}
-                />
+                {archiveGeneration ? <Tabs items={items}/> : <Alert type="error" message={t('level.fetch.error')}/>}
             </Skeleton>
         </>
     )
 }
 
-const SelectorMod = ({form, formValueChange, updateWorkshopId, workshopId, saveWorkshop}) => {
+const SelectorMod = ({form, updateWorkshopId, workshopId, saveWorkshop, ready, saving}) => {
     const {t} = useTranslation()
 
     const inputRef = useRef(null);
 
-    const Connect = () => {
+    const renderFields = () => {
         return (
             <Form
                 form={form}
-                onValuesChange={formValueChange}
+                disabled={saving || !ready}
             >
                 <Form.List name="world_config">
                     {(fields, {add, remove}) => (
@@ -337,7 +315,7 @@ const SelectorMod = ({form, formValueChange, updateWorkshopId, workshopId, saveW
                     }}
                 >
                     <Input defaultValue={workshopId} ref={inputRef} placeholder={t('tool.assembly.modIdPlaceholder')}/>
-                    <Button type="primary" onClick={() => {
+                    <Button type="primary" disabled={saving} onClick={() => {
                         updateWorkshopId(inputRef.current.input.value)
                     }}>{t('backup.refresh')}</Button>
                 </Space.Compact>
@@ -346,10 +324,10 @@ const SelectorMod = ({form, formValueChange, updateWorkshopId, workshopId, saveW
                 >{t('tool.assembly.setDefault')}</Button>
             </Space>
             <br/><br/>
-            <Connect/>
+            {renderFields()}
             <br/><br/>
-            <Button type={'primary'}
-                    onClick={()=>saveWorkshop()}
+            <Button type="primary" disabled={!ready} loading={saving}
+                    onClick={saveWorkshop}
             >{t('tool.assembly.saveConfig')}</Button>
         </>
     )

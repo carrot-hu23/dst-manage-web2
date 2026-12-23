@@ -33,7 +33,8 @@ export default function OtherIOrder(){
     const [levelName, setLevelName] = useState(notHasLevels?"":levels[0].key)
 
     function give(prefab: string, amount: number, kuId: string) {
-        const command = `ThePlayer = UserToPlayer(\"${kuId}\")   c_give(\"${prefab}\", ${amount}) ThePlayer = nil`
+        if (!playerList.some(p => p.kuId === kuId && p.levelName === levelName)) return
+        const command = `local target = UserToPlayer(\"${kuId}\") if target then ThePlayer = target c_give(\"${prefab}\", ${amount}) ThePlayer = nil end`
         sendCommandApi(cluster || "", levelName, command)
             .then(resp =>{
                 if (resp.code === 200) {
@@ -80,17 +81,18 @@ export default function OtherIOrder(){
                     }}
                     onChange={value => {
                         setLevelName(value)
+                        setKuId(undefined)
                     }}
-                    defaultValue={notHasLevels?"":levels[0].levelName}
+                    value={levelName}
                     options={levels.map(level=>({
                         value: level.key,
                         label: level.levelName,
                     }))}
                 />
                 <Select
-                    defaultValue={kuId}
+                    value={kuId}
                     style={{ width: 120 }}
-                    options={playerList.map(player => ({
+                    options={playerList.filter(player => player.levelName === levelName).map(player => ({
                         value: player.kuId,
                         label: player.name
                     }))}
@@ -115,7 +117,7 @@ export default function OtherIOrder(){
                     </>
                 )}
                 <Input placeholder={t('tooManyItems.itemCodePlaceholder')} onChange={value => setPrefab(value.target.value)} />
-                <Button type={'primary'} onClick={()=>{
+                <Button type={'primary'} disabled={!kuId || !levelName} onClick={()=>{
                     give(prefab||'', amount, kuId||'')
                 }} >{t('tooManyItems.send')}</Button>
             </Space>

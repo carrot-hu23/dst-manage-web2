@@ -47,7 +47,7 @@ export default () => {
                 setUpdateStatus(false)
             })
             .catch(error => {
-                console.log(error)
+                message.error(error.response?.data?.msg || t('panel.update.error'))
                 setUpdateStatus(false)
             })
     }

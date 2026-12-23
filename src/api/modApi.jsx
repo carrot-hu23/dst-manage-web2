@@ -2,7 +2,7 @@ import { http } from "../utils/http";
 
 async function searchMod(lang, cluster,text, page, size) {
 
-    const url = `/api/mod/search?text=${text}&page=${page}&size=${size}&lang=${lang}`
+    const url = `/api/mod/search?text=${encodeURIComponent(text)}&page=${page}&size=${size}&lang=${lang}`
     const response = await http.get(url,{
         headers: {
             'Cluster': cluster,

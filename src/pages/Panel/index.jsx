@@ -30,12 +30,12 @@ const Panel = () => {
                         const item = {
                             key: level.uuid,
                             uuid: level.uuid,
+                            archiveGeneration: level.archiveGeneration,
                             levelName: level.levelName,
                             location: '未知',
                             ps: level.ps,
                             Ps: level.Ps,
-                            status: level.status,
-                            modoverrides: level.modoverrides
+                            status: level.status
                         }
                         items.push(item)
                     })

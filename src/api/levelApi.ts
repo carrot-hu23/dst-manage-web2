@@ -8,55 +8,33 @@ import type {
   CreateLevelData
 } from '../type';
 
-// Level Management APIs (from existing levelApi.ts)
-export async function getLevelListApi(): Promise<ApiResponse<LevelData[]>> {
+// A generation belongs to the loaded editor snapshot, never to a global client.
+type LevelListResponse = ApiResponse<LevelData[]> & {archiveGeneration: number};
+function editOptions(archiveGeneration: number) {
+  return {params: {archiveGeneration: archiveGeneration || 0}, timeout: 1000 * 60 * 30};
+}
+
+export async function getLevelListApi(cluster?: string): Promise<LevelListResponse> {
   const url = `/api/cluster/level`;
-  const response = await http.get(url);
+  const response = await http.get(url, {headers: {Cluster: cluster}});
   return response.data;
 }
 
-export async function createLevelApi(level: CreateLevelData): Promise<ApiResponse<LevelData>> {
+export async function createLevelApi(level: CreateLevelData, archiveGeneration: number): Promise<ApiResponse<LevelData>> {
   const url = `/api/cluster/level`;
-  const response = await http.post(url, level, {
-    timeout: 1000 * 60 * 30
-  });
+  const response = await http.post(url, level, editOptions(archiveGeneration));
   return response.data;
 }
 
-export async function deleteLevelApi(levelName: string): Promise<ApiResponse<void>> {
-  const url = `/api/cluster/level?levelName=${levelName}`;
-  const response = await http.delete(url, {
-    timeout: 1000 * 60 * 30
-  });
+export async function deleteLevelApi(levelName: string, archiveGeneration: number): Promise<ApiResponse<void>> {
+  const url = `/api/cluster/level?levelName=${encodeURIComponent(levelName)}`;
+  const response = await http.delete(url, editOptions(archiveGeneration));
   return response.data;
 }
 
-export async function updateLevelsApi(levels: { levels: LevelData[] }): Promise<ApiResponse<void>> {
+export async function updateLevelsApi(levels: { levels: LevelData[] }, archiveGeneration: number): Promise<ApiResponse<void>> {
   const url = `/api/cluster/level`;
-  const response = await http.put(url, levels, {
-    timeout: 1000 * 60 * 30
-  });
-  return response.data;
-}
-
-// Level Config APIs
-export async function getLevelConfigApi(cluster: string): Promise<ApiResponse<Record<string, unknown>>> {
-  const url = '/api/game/8level/config';
-  const response = await http.get(url, {
-    headers: {
-      'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
-export async function saveLevelConfigApi(cluster: string, data: Record<string, unknown>): Promise<ApiResponse<void>> {
-  const url = '/api/game/8level/config';
-  const response = await http.post(url, data, {
-    headers: {
-      'Cluster': cluster,
-    }
-  });
+  const response = await http.put(url, levels, editOptions(archiveGeneration));
   return response.data;
 }
 
@@ -71,10 +49,10 @@ export async function getWhitelistApi(cluster: string): Promise<ApiResponse<Play
   return response.data;
 }
 
-export async function saveWhitelistApi(cluster: string, list: PlayerListResponse): Promise<ApiResponse<void>> {
+export async function saveWhitelistApi(cluster: string, list: PlayerListResponse, original: PlayerListResponse): Promise<ApiResponse<void>> {
   const url = '/api/game/8level/whitelist';
-  const response = await http.post(url, {
-    whitelist: list
+  const response = await http.put(url, {
+    whitelist: list, original
   }, {
     headers: {
       'Cluster': cluster,
@@ -94,10 +72,10 @@ export async function getAdminlistApi(cluster: string): Promise<ApiResponse<Play
   return response.data;
 }
 
-export async function saveAdminlistApi(cluster: string, list: PlayerListResponse): Promise<ApiResponse<void>> {
+export async function saveAdminlistApi(cluster: string, list: PlayerListResponse, original: PlayerListResponse): Promise<ApiResponse<void>> {
   const url = '/api/game/8level/adminilist';
-  const response = await http.post(url, {
-    adminlist: list
+  const response = await http.put(url, {
+    adminlist: list, original
   }, {
     headers: {
       'Cluster': cluster,
@@ -117,10 +95,10 @@ export async function getBlacklistApi(cluster: string): Promise<ApiResponse<Play
   return response.data;
 }
 
-export async function saveBlacklistApi(cluster: string, list: PlayerListResponse): Promise<ApiResponse<void>> {
+export async function saveBlacklistApi(cluster: string, list: PlayerListResponse, original: PlayerListResponse): Promise<ApiResponse<void>> {
   const url = '/api/game/8level/blacklist';
-  const response = await http.post(url, {
-    blacklist: list
+  const response = await http.put(url, {
+    blacklist: list, original
   }, {
     headers: {
       'Cluster': cluster,
@@ -153,134 +131,15 @@ export async function saveClusterIniApi(
   return response.data;
 }
 
-// Level Status APIs
-export async function getLevelStatusApi(cluster: string): Promise<ApiResponse<Record<string, unknown>>> {
-  const url = '/api/game/8level/status';
-  const response = await http.get(url, {
-    params: {_t: Date.now()},
-    headers: {
-      'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
-export async function startLevelApi(
-  cluster: string,
-  levelName: string,
-  checked: boolean
-): Promise<ApiResponse<void>> {
-  let url = "";
-  if(checked) {
-    url = `api/game/8level/start?levelName=${levelName}`;
-  } else {
-    url = `api/game/8level/stop?levelName=${levelName}`;
-  }
-
-  const response = await http.get(url, {
-    headers: {
-      'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
-export async function startAllLevelApi(
-  cluster: string,
-  checked: boolean
-): Promise<ApiResponse<void>> {
-  let url = "";
-  if(checked) {
-    url = `api/game/8level/start/all`;
-  } else {
-    url = `api/game/8level/stop/all`;
-  }
-
-  const response = await http.get(url, {
-    headers: {
-      'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
-// Command APIs
-export async function sendCommandApi(
-  cluster: string,
-  levelName: string,
-  command: string
-): Promise<ApiResponse<void>> {
-  const url = `/api/game/8level/command`;
-  const response = await http.post(url, {
-    levelName,
-    command
-  }, {
-    headers: {
-      'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
-// Clean APIs
-export async function cleanLevelApi(
-  cluster: string,
-  levels: string[]
-): Promise<ApiResponse<void>> {
-  const queryString = levels.map(item => `level=${encodeURIComponent(item)}`).join('&');
-  const url = `/api/game/clean/level?${queryString}`;
-  const response = await http.get(url, {
-    headers: {
-      'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
-export async function cleanAllLevelApi(
-  cluster: string,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _levels: string[]
-): Promise<ApiResponse<void>> {
-  const url = `/api/game/clean/level/all`;
-  const response = await http.get(url, {
-    headers: {
-      'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
-// Utility APIs
-export async function getFreeUDPPortApi(cluster: string): Promise<ApiResponse<number>> {
-  const url = '/api/game/8level/udp/port';
-  const response = await http.get(url, {
-    headers: {
-      'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
 export async function readLevelServerLogApi(
   cluster: string,
   levelName: string,
   lines: number
-): Promise<ApiResponse<string>> {
-  const url = `/api/game/level/server/log?levelName=${levelName}&lines=${lines}`;
+): Promise<ApiResponse<string[]>> {
+  const url = `/api/game/level/server/log?levelName=${encodeURIComponent(levelName)}&lines=${lines}`;
   const response = await http.get(url, {
     headers: {
       'Cluster': cluster,
-    }
-  });
-  return response.data;
-}
-
-export async function readPanelLogApi(lines: number): Promise<ApiResponse<string>> {
-  const url = `/api/game/dst-admin-go/log?lines=${lines}`;
-  const response = await http.get(url, {
-    headers: {
-      'Cluster': "",
     }
   });
   return response.data;

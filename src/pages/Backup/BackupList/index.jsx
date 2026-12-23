@@ -1,216 +1,158 @@
-/* eslint-disable no-unused-vars */
-/* eslint-disable jsx-a11y/no-static-element-interactions */
-import {Alert, Button, Input, message, Modal, Popconfirm, Space, Table, Upload} from 'antd';
-import React, {useEffect, useRef, useState} from 'react';
+import {Alert, Button, Input, message, Modal, Space, Table, Upload} from 'antd';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useParams} from "react-router-dom";
 import {UploadOutlined} from '@ant-design/icons';
-import axios from 'axios';
 import {useTranslation} from "react-i18next";
 
 import {
+    backupDownloadUrl,
+    backupError,
     deleteBackupApi,
     getBackupApi,
     renameBackupApi,
-    restoreBackupApi
+    restoreBackupApi,
+    uploadBackupApi,
 } from '../../../api/backupApi.jsx';
 import BackupStatistic from "./Statistic/index.jsx";
 import CreateBackUpBtn from "../../Panel/OpBtnGroup/CreateBackUpBtn.jsx";
 
-import style from "../../DstServerList/index.module.css";
-
-const MyUploadFile = ({reload}) => {
+const MyUploadFile = ({cluster, reload}) => {
     const {t} = useTranslation()
+    const [fileList, setFileList] = useState([])
+    const [uploading, setUploading] = useState(false)
 
-    const [fileList, setFileList] = useState([]);
-    const [uploading, setUploading] = useState(false);
-
-    const handleUpload = () => {
-        const formData = new FormData();
-        fileList.forEach(file => {
-            formData.append('file', file);
-        });
-
-        setUploading(true);
-        // 发送上传请求
-        // 这里使用了axios库，你可以使用你喜欢的库
-        axios.post('/api/game/backup/upload', formData)
-            .then(response => {
-                console.log(response.data);
-                if (response?.data?.code === 200) {
-                    message.success(t('backup.upload.ok'))
-                }
-                setFileList([]);
-                setUploading(false);
-                reload()
-            })
-            .catch(error => {
-                message.error(error.response?.data?.msg || error.message);
-                if (error.response?.status === 409) reload();
-                setUploading(false);
-            });
-    };
-
-    const handleRemove = file => {
-        const index = fileList.indexOf(file);
-        const newFileList = fileList.slice();
-        newFileList.splice(index, 1);
-        setFileList(newFileList);
-    };
-
-    const handleBeforeUpload = file => {
-        setFileList([...fileList, file]);
-        return false;
-    };
+    const handleUpload = async () => {
+        setUploading(true)
+        try {
+            await uploadBackupApi(cluster, fileList)
+            message.success(t('backup.upload.ok'))
+            setFileList([])
+        } catch (error) {
+            message.error(backupError(error, t('error.serverException')))
+        } finally {
+            setUploading(false)
+            reload()
+        }
+    }
 
     return (
-        <div>
-            <Space>
-                <Upload
-                    fileList={fileList}
-                    beforeUpload={handleBeforeUpload}
-                    onRemove={handleRemove}
-                >
-                    <Button icon={<UploadOutlined/>}>{t('backup.select.File')}</Button>
-                </Upload>
-                <Button
-                    type="primary"
-                    onClick={handleUpload}
-                    disabled={fileList.length === 0 || uploading}
-                    loading={uploading}
-                    // style={{ marginTop: 16 }}
-                >
-                    {uploading ? t('backup.uploading') : t('backup.upload')}
-                </Button>
-            </Space>
-        </div>
-    );
-};
-
+        <Space>
+            <Upload
+                multiple
+                accept=".zip"
+                disabled={uploading}
+                fileList={fileList}
+                beforeUpload={file => {
+                    setFileList(files => [...files, file])
+                    return false
+                }}
+                onRemove={file => setFileList(files => files.filter(item => item.uid !== file.uid))}
+            >
+                <Button icon={<UploadOutlined/>}>{t('backup.select.File')}</Button>
+            </Upload>
+            <Button type="primary" onClick={handleUpload} disabled={!fileList.length} loading={uploading}>
+                {uploading ? t('backup.uploading') : t('backup.upload')}
+            </Button>
+        </Space>
+    )
+}
 
 const Backup = ({showStatistic, active = true}) => {
-
     const {t} = useTranslation()
     const {cluster} = useParams()
-    const actionRef = useRef();
-
     const [loading, setLoading] = useState(true)
+    const [selected, setSelected] = useState([])
+    const [backups, setBackups] = useState([])
+    const [editing, setEditing] = useState('')
+    const [newName, setNewName] = useState('')
+    const [renaming, setRenaming] = useState(false)
+    const requestId = useRef(0)
 
-    // 选中的备份文件
-    const [selectBackup, setSelectBackup] = useState({})
-    const [selectedRowKeys, setSelectedRowKeys] = useState([]);
-
-    const [backupData, setBackupData] = useState([])
-
-    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-    const [deleteBackup, setDeleteBackup] = useState({});
-
-    const [confirmLoading, setConfirmLoading] = useState(false);
-
-    const inputRef = useRef("");
-
-    const updateBackupData = () => {
-        getBackupApi(cluster)
-            .then(data => {
-                const backupList = data.data || []
-                // eslint-disable-next-line no-plusplus
-                for (let i = 0; i < backupList.length; i++) {
-                    backupList[i].key = i
-                }
-                backupList.sort((a, b) => {
-                    return b.createTime < a.createTime ? -1 : 1
-                })
-                setBackupData(backupList)
-                setData(backupList)
-                setLoading(false)
-            })
-    }
+    const reload = useCallback(async () => {
+        const id = ++requestId.current
+        setLoading(true)
+        setSelected([])
+        try {
+            const {data} = await getBackupApi(cluster)
+            if (id === requestId.current) {
+                setBackups((data || []).sort((a, b) => b.time - a.time))
+            }
+        } catch (error) {
+            if (id === requestId.current) {
+                setBackups([])
+                message.error(backupError(error, t('error.serverException')))
+            }
+        } finally {
+            if (id === requestId.current) setLoading(false)
+        }
+    }, [cluster, t])
 
     useEffect(() => {
-        if (active) updateBackupData()
-    }, [active, cluster])
+        if (active) reload()
+        return () => { requestId.current += 1 }
+    }, [active, reload])
 
-    const rowSelection = {
-        selectedRowKeys,
-        onChange: (selectedRowKeys, selectedRows) => {
-            console.log(`selectedRowKeys: ${selectedRowKeys}`, 'selectedRows: ', selectedRows)
-            setSelectedRowKeys(selectedRowKeys)
-            setSelectBackup(selectedRows)
-        },
-    }
-
-    const deleteSelectBackup = () => {
-        const {length} = selectBackup
-        if (length < 1) {
+    const confirmDelete = names => {
+        if (!names.length) {
             message.warning(t('backup.select.empty'))
             return
         }
-        const fileNames = selectBackup.map(item => item.fileName)
-        deleteBackupApi(cluster, fileNames)
-            .then(data => {
-                console.log(data);
-                message.success(t("backup.delete.ok"))
-
-                setSelectBackup([])
-                setSelectedRowKeys([])
-                updateBackupData()
-            })
-    }
-
-    const deletBackupItem = (value) => {
-        setConfirmLoading(true);
-        const oldBackupData = backupData
-        const newBackupData = oldBackupData.filter(item => value.key !== item.key)
-
-        const newData = data.filter(item => value.key !== item.key)
-
-        deleteBackupApi(cluster, [value.fileName])
-            .then(data => {
-                if (data.code === 200) {
-                    setTimeout(() => {
-                        message.success(t("backup.delete.ok"))
-                        setConfirmLoading(false);
-                        setIsDeleteModalOpen(false)
-                        setBackupData(newBackupData)
-
-                        setData(newData)
-                    }, 100);
-
+        Modal.confirm({
+            title: t('backup.delete.title'),
+            content: names.map(name => <div key={name}>{name}</div>),
+            okButtonProps: {danger: true},
+            onOk: async () => {
+                try {
+                    await deleteBackupApi(cluster, names)
+                    message.success(t('backup.delete.ok'))
+                } catch (error) {
+                    message.error(backupError(error, t('backup.delete.error')))
+                } finally {
+                    reload()
                 }
-            })
+            },
+        })
     }
 
-    const renameBackupItem = (value) => {
-        setConfirmLoading(true);
-        const data = {
-            fileName: value.fileName,
-            newName: `${inputRef.current.input.value}.zip`
+    const rename = async () => {
+        const stem = newName.trim().replace(/\.zip$/i, '').trim()
+        if (!stem) {
+            message.warning(t('backup.newBackupName'))
+            return
         }
-        renameBackupApi(cluster, data)
-            .then(data => {
-                if (data.code === 200) {
-                    setTimeout(() => {
-                        message.success(t("backup.rename.ok"))
-                        updateBackupData()
-                    }, 1000);
-                }
-            }).catch(error => {
-            message.error(t("backup.rename.error"))
-        }).finally(() => {
-            setConfirmLoading(false);
-            setIsEditModalOpen(false)
-        });
+        setRenaming(true)
+        try {
+            await renameBackupApi(cluster, {fileName: editing, newName: stem + '.zip'})
+            message.success(t('backup.rename.ok'))
+            setEditing('')
+            reload()
+        } catch (error) {
+            message.error(backupError(error, t('backup.rename.error')))
+        } finally {
+            setRenaming(false)
+        }
     }
 
-    const restoreArchive = (fileName) => {
-        restoreBackupApi(cluster, fileName)
-            .then(data => {
-                if (data.code === 200) {
-                    message.success(t("backup.restore.ok"))
+    const confirmRestore = fileName => {
+        Modal.confirm({
+            title: t('backup.restore.title'),
+            content: (
+                <div>
+                    <p><strong>{fileName}</strong></p>
+                    <p>{t('backup.restore.desc')}</p>
+                    <CreateBackUpBtn cluster={cluster} onCreated={reload}/>
+                </div>
+            ),
+            okText: t('panel.y'),
+            cancelText: t('panel.n'),
+            onOk: async () => {
+                try {
+                    await restoreBackupApi(cluster, fileName)
+                    message.success(t('backup.restore.ok'))
+                } catch (error) {
+                    message.error(backupError(error, t('backup.restore.error')))
                 }
-            }).catch(error => {
-            console.log(error)
-            message.error(t("backup.restore.error"))
+            },
         })
     }
 
@@ -218,163 +160,68 @@ const Backup = ({showStatistic, active = true}) => {
         {
             title: t('backup.fileName'),
             dataIndex: 'fileName',
-            key: 'fileName',
-            render: (text) => <Button type="link" className={style.icon}>{text}</Button>,
-            editable: true,
+            render: name => <a href={backupDownloadUrl(name)}>{name}</a>,
         },
         {
             title: t('backup.fileSize'),
             dataIndex: 'fileSize',
-            key: 'fileSize',
-            render: (fileSize) => <span>{`${(fileSize / 1024 / 1024).toFixed(2)} MB`}</span>,
-            sorter: (a, b) => b.fileSize - a.fileSize,
+            render: size => (size / 1024 / 1024).toFixed(2) + ' MB',
+            sorter: (a, b) => a.fileSize - b.fileSize,
         },
         {
             title: t('backup.createTime'),
             dataIndex: 'createTime',
-            key: 'createTime',
-            render: (createTime) => <span>{new Date(createTime).toLocaleString()}</span>,
-            sorter: (a, b) => b.createTime - a.createTime,
+            render: value => new Date(value).toLocaleString(),
+            sorter: (a, b) => a.time - b.time,
         },
         {
             title: t('backup.action'),
             key: 'action',
             align: 'right',
-            render: (_, record) => (
-                <Space size="middle" style={{ justifyContent: 'flex-end', display: 'flex', width: '100%' }}>
+            render: (_, {fileName}) => (
+                <Space size="middle">
+                    <Button type="link" onClick={() => confirmRestore(fileName)}>{t('backup.restore')}</Button>
                     <Button type="link" onClick={() => {
-                        Modal.confirm({
-                            title: t('backup.restore.title'),
-                            content: (
-                                <div>
-                                    <p><strong>{record.fileName}</strong></p>  {/* 显示备份文件名 */}
-                                    <p>{t('backup.restore.desc')}</p>
-                                    <CreateBackUpBtn/>
-                                </div>
-                            ),
-                            okText: t('panel.y'),
-                            cancelText: t('panel.n'),
-                            onOk: () => restoreArchive(record.fileName),
-                        });
-                    }}>
-                        {t('backup.restore')}
-                    </Button>
-
-                    <Button type="link" onClick={() => {
-                        setIsEditModalOpen(true);
-                        setDeleteBackup(record)
+                        setEditing(fileName)
+                        setNewName(fileName.replace(/\.zip$/i, ''))
                     }}>{t('backup.edit')}</Button>
-
-                    <Button type="link" onClick={() => {
-                        window.location.href = `/api/game/backup/download?fileName=${record.fileName}`;
-                    }}>{t('backup.download')}</Button>
-
-                    <Button type="text" danger onClick={() => {
-                        setIsDeleteModalOpen(true);
-                        setDeleteBackup(record)
-                    }}>{t('backup.delete')}</Button>
+                    <Button type="link" href={backupDownloadUrl(fileName)}>{t('backup.download')}</Button>
+                    <Button type="text" danger onClick={() => confirmDelete([fileName])}>{t('backup.delete')}</Button>
                 </Space>
             ),
         },
     ]
 
-    const HeaderTitle = () => (
-        <Space wrap style={{
-            paddingBottom: 12
-        }}>
-            <MyUploadFile reload={updateBackupData}/>
-            <Button type="primary" danger onClick={deleteSelectBackup}>
-                {t('backup.delete')}
-            </Button>
-            <Button onClick={updateBackupData}>
-                {t('backup.refresh')}
-            </Button>
-            <CreateBackUpBtn/>
-        </Space>
-
-    )
-
-    const EditModal = () => (
-        <Modal title={t('backup.edit.title')}
-               open={isEditModalOpen}
-               confirmLoading={confirmLoading}
-               getContainer={false}
-               onOk={() => {
-                   renameBackupItem(deleteBackup)
-               }}
-               onCancel={() => {
-                   setIsEditModalOpen(false)
-               }}>
-            <br/>
-            <div>{t('backup.cur.filename')}: </div>
-            <div>
-                {deleteBackup.fileName}
-            </div>
-            <br/>
-            <Input allowClear placeholder={t('backup.newBackupName')} ref={inputRef}/>
-        </Modal>
-    )
-
-    const DeletetModal = () => (
-        <Modal title={t('backup.delete.title')}
-               open={isDeleteModalOpen}
-               confirmLoading={confirmLoading}
-               getContainer={false}
-               onOk={() => {
-                   deletBackupItem(deleteBackup)
-               }}
-               onCancel={() => {
-                   setIsDeleteModalOpen(false)
-               }}>
-            <p>{t('backup.cur.filename')}</p>
-            <p>{deleteBackup.fileName || ""}</p>
-        </Modal>
-    )
-
-    const backupDataSize = (backupData
-        .map(backup => backup.fileSize)
-        // eslint-disable-next-line no-restricted-globals
-        .reduce((prev, curr) => !isNaN(Number(curr)) ? prev + curr : prev, 0) / 1024 / 1024 / 1024).toFixed(4)
-
-    const [currentPage, setCurrentPage] = useState(1);
-    const [pageSize, setPageSize] = useState(10);
-    const [data, setData] = useState([]);
-    const startIndex = (currentPage - 1) * pageSize;
-    const endIndex = startIndex + pageSize;
-
-    const dataSource = data.slice(startIndex, endIndex);
-
+    const size = backups.reduce((sum, item) => sum + item.fileSize, 0) / 1024 / 1024 / 1024
     return (
         <>
-            <DeletetModal/>
-            <div style={{
-                paddingBottom: 12
-            }}>
-                <Alert message={t('backup.tips1')} type="info" showIcon/>
-            </div>
-
-            {showStatistic && <BackupStatistic size={backupData.length} data={backupDataSize}/>}
-            <HeaderTitle/>
+            <Alert message={t('backup.tips1')} type="info" showIcon style={{marginBottom: 12}}/>
+            {showStatistic && <BackupStatistic size={backups.length} data={size.toFixed(4)}/>}
+            <Space wrap style={{paddingBottom: 12}}>
+                <MyUploadFile key={cluster} cluster={cluster} reload={reload}/>
+                <Button type="primary" danger onClick={() => confirmDelete(selected)} disabled={!selected.length || loading}>
+                    {t('backup.delete')}
+                </Button>
+                <Button onClick={reload}>{t('backup.refresh')}</Button>
+                <CreateBackUpBtn onCreated={reload}/>
+            </Space>
             <Table
-                ref={actionRef}
-                rowSelection={rowSelection}
-                scroll={{
-                    x: 600,
-                }}
+                rowKey="fileName"
+                loading={loading}
+                rowSelection={{selectedRowKeys: selected, onChange: setSelected}}
+                scroll={{x: 600}}
                 columns={columns}
-                dataSource={dataSource}
-                pagination={{
-                    current: currentPage,
-                    pageSize,
-                    total: data.length,
-                    onChange: setCurrentPage,
-                    showSizeChanger: true,
-                    onShowSizeChange: (current, size) => setPageSize(size),
-                }}
+                dataSource={backups}
+                pagination={{defaultPageSize: 10, showSizeChanger: true}}
             />
-
-            <EditModal/>
+            <Modal title={t('backup.edit.title')} open={!!editing} confirmLoading={renaming}
+                   onOk={rename} onCancel={() => setEditing('')}>
+                <p>{t('backup.cur.filename')} {editing}</p>
+                <Input allowClear value={newName} onChange={event => setNewName(event.target.value)}
+                       placeholder={t('backup.newBackupName')}/>
+            </Modal>
         </>
     )
-};
-export default Backup;
+}
+
+export default Backup

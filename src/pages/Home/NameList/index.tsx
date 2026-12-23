@@ -32,7 +32,7 @@ interface NameListProps {
     title: string;
     tips: string;
     getApi: (cluster: string) => Promise<ApiResponse<PlayerListResponse>>;
-    saveApi: (cluster: string, list: PlayerListResponse) => Promise<ApiResponse<void>>;
+    saveApi: (cluster: string, list: PlayerListResponse, original: PlayerListResponse) => Promise<ApiResponse<void>>;
 }
 
 interface ReadTxtFileProps {
@@ -84,6 +84,8 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
     const {cluster} = useParams<{ cluster?: string }>();
 
     const [loading, setLoading] = useState<boolean>(false);
+    const [original, setOriginal] = useState<PlayerListResponse>([]);
+    const [loaded, setLoaded] = useState(false);
     const [spin, setSpin] = useState<boolean>(false);
     const [batchText, setBatchText] = useState<string>('');
     const [searchText, setSearchText] = useState<string>('');
@@ -93,18 +95,19 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
 
     const fetchData = useCallback(async () => {
         setLoading(true);
+        setLoaded(false);
         try {
             const response = await getApi(cluster || "");
-            const data = response.data;
-            form.setFieldsValue({
-                list: data
-            });
+            if (response.code !== 200 || !Array.isArray(response.data)) throw new Error(response.msg);
+            setOriginal([...response.data]);
+            form.setFieldsValue({list: response.data});
+            setLoaded(true);
         } catch (error) {
-            console.error('Error fetching data:', error);
+            message.error(t('customCommands.load.error'));
         } finally {
             setLoading(false);
         }
-    }, [cluster, getApi, form]);
+    }, [cluster, getApi, form, t]);
 
     useEffect(() => {
         fetchData();
@@ -113,23 +116,27 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
     const saveData = useCallback(async (payload: PlayerListResponse) => {
         setSpin(true);
         try {
-            const response = await saveApi("", payload);
+            const response = await saveApi(cluster || "", payload, original);
             const code = response.code;
             if (code === 200) {
+                const saved = [...new Set(payload.map(item => item.trim()))];
+                setOriginal(saved);
+                form.setFieldsValue({list: saved});
                 message.success(t('cluster.save.ok'));
             } else {
-                message.warning(t('cluster.save.error'));
+                message.warning(response.msg || t('cluster.save.error'));
             }
         } catch (error) {
-            console.error('Error fetching data:', error);
+            const detail = (error as {response?: {data?: {msg?: string}}}).response?.data?.msg;
+            message.error(detail || t('cluster.save.error'));
         } finally {
             setSpin(false);
         }
-    }, [saveApi, t]);
+    }, [saveApi, t, cluster, original, form]);
 
     const onFinish = (values: { list: PlayerListResponse }) => {
-        console.log('Received values of form:', values);
-        saveData(values.list);
+        if (!loaded || spin) return;
+        saveData(values.list ?? []);
     };
 
     const handleExport = () => {
@@ -222,7 +229,7 @@ const NameList: React.FC<NameListProps> = ({title, tips, getApi, saveApi}) => {
 
                                 {/* 操作按钮 */}
                                 <Space wrap size={12} style={{marginBottom: '16px'}}>
-                                    <Button type="primary" htmlType="submit" loading={spin}>
+                                    <Button type="primary" htmlType="submit" disabled={!loaded} loading={spin}>
                                         {t('cluster.save')}
                                     </Button>
                                     <ReadTxtFileWithAntd form={form}/>

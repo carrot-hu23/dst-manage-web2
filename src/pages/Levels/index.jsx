@@ -18,7 +18,7 @@ import {format, parse} from "lua-json";
 import {useTranslation} from "react-i18next";
 
 import {MonacoEditor} from "../NewEditor/index.jsx";
-import {createLevelApi, deleteLevelApi, getLevelListApi, updateLevelsApi} from "../../api/clusterLevelApi.jsx";
+import {createLevelApi, deleteLevelApi, getLevelListApi, updateLevelsApi} from "../../api/levelApi";
 import {useTheme} from "../../hooks/useTheme";
 import {useParams} from "react-router-dom";
 import ConfigViewEditor from "./ConfigViewEditor/index.jsx";
@@ -477,8 +477,7 @@ const App = () => {
 
     const {cluster} = useParams()
     const {t} = useTranslation()
-    const { i18n } = useTranslation();
-    const lang = i18n.language;
+    const [archiveGeneration, setArchiveGeneration] = useState(0)
 
     const levelListRef = useRef([]);
     const [openAdd, setOpenAdd] = useState(false)
@@ -493,76 +492,45 @@ const App = () => {
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
+        let active = true
         setLoading(true)
-        axios.get('/api/dst-static/dst_world_setting.json')
-            .then(response => {
-                return JSON.parse(base64ToUtf8(response.data))
-            })
-            .then(data => {
+        setArchiveGeneration(0)
+        setOpenDelete(false)
+        setOpenAdd(false)
+        levelListRef.current = []
+        setItems([])
+        Promise.all([axios.get('/misc/dst_world_setting.json'), getLevelListApi(cluster)])
+            .then(([{data}, resp]) => {
+                if (!active) return
+                if (resp.code !== 200 || !Array.isArray(resp.data)) {
+                    message.error(resp.msg || t('level.fetch.error'))
+                    return
+                }
                 setDstWorldSetting(data)
-                getLevelListApi()
-                    .then(resp => {
-                        // console.log(resp)
-                        if (resp.code === 200) {
-                            const levels = resp.data
-                            levelListRef.current = levels
-                            const items2 = levels.map(level => {
-                                const closable = level.uuid !== "Master"
-                                if (lang === "en") {
-                                    if (level.uuid === "Master") {
-                                        level.levelName = "Forest"
-                                    }
-                                    if (level.uuid === "Caves") {
-                                        level.levelName = "Caves"
-                                    }
-                                }
-                                if (level.uuid !== "Master") {
-                                    if (level.leveldataoverride === "return {}" || level.leveldataoverride === "") {
-                                        level.leveldataoverride = forest
-                                    }
-                                }
-                                return {
-                                    label: level.levelName,
-                                    children: <LevelItem
-                                        dstWorldSetting={data}
-                                        level={{
-                                            leveldataoverride: level.leveldataoverride,
-                                            modoverrides: level.modoverrides,
-                                            server_ini: level.server_ini
-                                        }}
-                                        levelName={level.levelName}
-                                        changeValue={changeValue}
-                                    />,
-                                    key: level.uuid,
-                                    closable: closable,
-                                }
-                            })
-                            setItems(items2)
-                            if (levels.length === 0) {
-                                setActiveKey("")
-                            } else {
-                                setActiveKey(levels[0].uuid)
-                            }
-                        } else {
-                            message.error(t('level.fetch.error'))
-                        }
-                        setLoading(false)
-                    })
+                setArchiveGeneration(resp.archiveGeneration)
+                levelListRef.current = resp.data
+                setItems(resp.data.map(level => ({
+                    label: level.levelName,
+                    children: <LevelItem dstWorldSetting={data} level={level}
+                                         levelName={level.uuid} changeValue={changeValue}/>,
+                    key: level.uuid,
+                    closable: level.uuid !== "Master"
+                })))
+                setActiveKey(resp.data[0]?.uuid || "")
             })
-            .catch(error => {
-                console.error('无法加载配置文件', error);
-            })
-
-    }, [])
+            .catch(() => { if (active) message.error(t('level.fetch.error')) })
+            .finally(() => { if (active) setLoading(false) })
+        return () => { active = false }
+    }, [cluster])
 
     const onChange = (newActiveKey) => {
         setActiveKey(newActiveKey);
     };
 
-    function changeValue(levelName, newValue) {
+    function changeValue(uuid, newValue) {
         const oldLevels = levelListRef.current
         levelListRef.current = oldLevels.map(level => {
-            if (level.levelName === levelName) {
+            if (level.uuid === uuid) {
                 return {...level, ...newValue}
             }
             return level
@@ -591,7 +559,7 @@ const App = () => {
                 leveldataoverride: newLevel.leveldataoverride,
                 modoverrides: newLevel.modoverrides,
                 server_ini: newLevel.server_ini
-            }} levelName={levelName} changeValue={changeValue}/>,
+            }} levelName={uuid} changeValue={changeValue}/>,
             key: uuid,
         })
         setItems(newPanes);
@@ -682,23 +650,21 @@ const App = () => {
             body.server_ini = getNextServerIni(body.levelName)
 
             setConfirmLoading(true)
-            createLevelApi(body).then(resp => {
+            createLevelApi(body, archiveGeneration).then(resp => {
                 if (resp.code === 200) {
                     message.success(`${body.levelName} ${t('level.create.success')}`)
                     const data = resp.data
                     console.log("data", data)
                     add(body.levelName, data.uuid, data.leveldataoverride, data.modoverrides, data.server_ini)
-                    setConfirmLoading(false)
                     setOpenAdd(false)
                 } else {
-                    message.error(`${body.levelName} ${t('level.create.error')}`)
+                    message.error(resp.msg || t('level.create.error'))
                 }
-            })
+            }).catch(() => message.error(t('level.create.error')))
+                .finally(() => setConfirmLoading(false))
         }).catch(err => {
-            // 验证不通过时进入
-            message.error(err.errorFields[0].errors[0])
-        });
-
+            message.error(err.errorFields?.[0]?.errors?.[0] || t('level.create.error'))
+        })
     }
 
     const validateName1 = (_, value) => {
@@ -791,54 +757,10 @@ const App = () => {
         }
     }
 
-    const [spinLoading, setSpinLoading] = useState(false)
-    const handleRefresh = () => {
-        setSpinLoading(true)
-        getLevelListApi()
-            .then(resp => {
-                if (resp.code === 200) {
-                    const levels = resp.data
-                    levelListRef.current = levels
-                    const items2 = levels.map(level => {
-                        const closable = level.uuid !== "Master"
-                        if (level.uuid !== "Master") {
-                            if (level.leveldataoverride === "return {}" || level.leveldataoverride === "") {
-                                level.leveldataoverride = forest
-                            }
-                        }
-                        return {
-                            label: level.levelName,
-                            children: <LevelItem
-                                dstWorldSetting={dstWorldSetting}
-                                level={{
-                                    leveldataoverride: level.leveldataoverride,
-                                    modoverrides: level.modoverrides,
-                                    server_ini: level.server_ini
-                                }}
-                                levelName={level.levelName}
-                                changeValue={changeValue}
-                            />,
-                            key: level.uuid,
-                            closable: closable,
-                        }
-                    })
-                    setItems([...items2])
-                    if (levels.length === 0) {
-                        setActiveKey("")
-                    } else {
-                        setActiveKey(levels[0].uuid)
-                    }
-                    setSpinLoading(false)
-                } else {
-                    message.error(t('level.fetch.error'))
-                }
-            })
-    };
-
     return (
         <>
             <Skeleton loading={loading}>
-                <Spin spinning={spinLoading}>
+                <Spin spinning={confirmLoading}>
                     {levelListRef.current.length === 0 && (<>
                         <Empty description={t('level.empty')}/>
                     </>)}
@@ -861,7 +783,7 @@ const App = () => {
                     }}>
                         <Space size={12} wrap>
                             <Button type={"primary"} onClick={() => {
-                                updateLevelsApi({levels: levelListRef.current})
+                                updateLevelsApi({levels: levelListRef.current}, archiveGeneration)
                                     .then(resp => {
                                         if (resp.code === 200) {
                                             message.success(t('level.save.success'))
@@ -945,17 +867,18 @@ const App = () => {
                 open={openDelete}
                 onOk={() => {
                     setConfirmLoading(true)
-                    deleteLevelApi(deleteLevelName)
+                    deleteLevelApi(deleteLevelName, archiveGeneration)
                         .then(resp => {
                             if (resp.code === 200) {
                                 message.success(t('level.delete.success'))
                                 removeLevel(deleteLevelName)
-                                setConfirmLoading(false)
                                 setOpenDelete(false)
                             } else {
-                                message.error(t('level.delete.error'))
+                                message.error(resp.msg || t('level.delete.error'))
                             }
                         })
+                        .catch(() => message.error(t('level.delete.error')))
+                        .finally(() => setConfirmLoading(false))
                 }}
                 confirmLoading={confirmLoading}
                 onCancel={() => {
